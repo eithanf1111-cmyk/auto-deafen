@@ -1,5 +1,5 @@
 /**
- * Auto Deafen - Geode Mod for Geometry Dash (2.206+)
+ * Auto Deafen - Geode Mod for Geometry Dash (2.2091+)
  * 
  * Automatically triggers your Discord "Toggle Deafen" global hotkey when reaching
  * a user-configured percentage in a level, and safely undeafens upon death,
