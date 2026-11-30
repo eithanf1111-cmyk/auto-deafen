@@ -1,1 +1,61 @@
-{ "geode": "6.1.0", "gd": { "win": "2.2091", "android": "2.2091", "mac": "2.2091", "ios": "2.2091" }, "version": "v1.0.0", "id": "dev.autodeafen.geode", "name": "Auto Deafen", "developer": "ProDev", "description": "Automatically deafens you in Discord when reaching a specified percentage in Geometry Dash.", "settings": { "enabled": { "name": "Enable Auto Deafen", "description": "Toggle the mod on or off.", "type": "bool", "default": true }, "percentage": { "name": "Deafen Percentage", "description": "The percentage at which Discord will automatically deafen.", "type": "int", "default": 50, "min": 1, "max": 99 }, "ignore-practice": { "name": "Ignore Practice Mode", "description": "Prevent auto-deafening while in Practice Mode or Testmode.", "type": "bool", "default": true }, "use-ctrl": { "name": "Modifier: CTRL", "description": "Hold Left CTRL when triggering the Discord deafen shortcut.", "type": "bool", "default": true }, "use-shift": { "name": "Modifier: SHIFT", "description": "Hold Left SHIFT when triggering the Discord deafen shortcut.", "type": "bool", "default": true }, "use-alt": { "name": "Modifier: ALT", "description": "Hold Left ALT when triggering the Discord deafen shortcut.", "type": "bool", "default": false }, "keybind": { "name": "Deafen Key (A-Z or F1-F12)", "description": "The primary key bound to Toggle Deafen in Discord (e.g., D, M, F10).", "type": "string", "default": "D", "match": "^([A-Za-z0-9]|F[1-9]|F1[0-2])$" } } }
+{
+"geode": "6.0.0",
+"gd": {
+"win": "2.2091",
+"android": "2.2091",
+"mac": "2.2091",
+"ios": "2.2091"
+},
+"version": "v1.0.0",
+"id": "dev.autodeafen.geode",
+"name": "Auto Deafen",
+"developer": "Eithanf1111",
+"description": "Automatically deafens you in Discord when reaching a specified percentage in Geometry Dash.",
+"settings": {
+"enabled": {
+"name": "Enable Auto Deafen",
+"description": "Toggle the mod on or off.",
+"type": "bool",
+"default": true
+},
+"percentage": {
+"name": "Deafen Percentage",
+"description": "The percentage at which Discord will automatically deafen.",
+"type": "int",
+"default": 50,
+"min": 1,
+"max": 99
+},
+"ignore-practice": {
+"name": "Ignore Practice Mode",
+"description": "Prevent auto-deafening while in Practice Mode or Testmode.",
+"type": "bool",
+"default": true
+},
+"use-ctrl": {
+"name": "Modifier: CTRL",
+"description": "Hold Left CTRL when triggering the Discord deafen shortcut.",
+"type": "bool",
+"default": true
+},
+"use-shift": {
+"name": "Modifier: SHIFT",
+"description": "Hold Left SHIFT when triggering the Discord deafen shortcut.",
+"type": "bool",
+"default": true
+},
+"use-alt": {
+"name": "Modifier: ALT",
+"description": "Hold Left ALT when triggering the Discord deafen shortcut.",
+"type": "bool",
+"default": false
+},
+"keybind": {
+"name": "Deafen Key (A-Z or F1-F12)",
+"description": "The primary key bound to Toggle Deafen in Discord (e.g., D, M, F10).",
+"type": "string",
+"default": "D",
+"match": "^([A-Za-z0-9]|F[1-9]|F1[0-2])$"
+}
+}
+}
