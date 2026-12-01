@@ -293,28 +293,134 @@ CCMenuItemSpriteExtra* createAutoDeafenButton(CCObject* target, SEL_MenuHandler 
 
 namespace InputHelper {
 
+    /**
+     * Converts a human-readable key name from a 100% keyboard (case-insensitive)
+     * into a Windows Virtual-Key (VK) code.
+     */
     WORD getVirtualKeyCode(std::string keyStr) {
         if (keyStr.empty()) return 0;
 
-        std::transform(keyStr.begin(), keyStr.end(), keyStr.begin(), ::toupper);
+        // Trim leading/trailing whitespace
+        while (!keyStr.empty() && std::isspace(static_cast<unsigned char>(keyStr.front()))) {
+            keyStr.erase(keyStr.begin());
+        }
+        while (!keyStr.empty() && std::isspace(static_cast<unsigned char>(keyStr.back()))) {
+            keyStr.pop_back();
+        }
+        if (keyStr.empty()) return 0;
 
-        if (keyStr.length() >= 2 && keyStr[0] == 'F') {
-            try {
-                int fNum = std::stoi(keyStr.substr(1));
-                if (fNum >= 1 && fNum <= 12) {
-                    return static_cast<WORD>(VK_F1 + (fNum - 1));
+        std::string upper = keyStr;
+        std::transform(upper.begin(), upper.end(), upper.begin(), [](unsigned char c) {
+            return static_cast<char>(std::toupper(c));
+        });
+
+        // Function keys F1 - F24
+        if (upper.length() >= 2 && upper.length() <= 3 && upper[0] == 'F') {
+            bool allDigits = std::all_of(upper.begin() + 1, upper.end(), [](unsigned char c) {
+                return std::isdigit(c) != 0;
+            });
+            if (allDigits) {
+                try {
+                    int fNum = std::stoi(upper.substr(1));
+                    if (fNum >= 1 && fNum <= 24) {
+                        return static_cast<WORD>(VK_F1 + (fNum - 1));
+                    }
+                } catch (...) {
+                    return 0;
                 }
-            } catch (...) {
-                return 0;
             }
         }
 
-        if (keyStr.length() == 1) {
-            char c = keyStr[0];
+        // Single character A-Z, 0-9, or standard punctuation/symbols on a 100% keyboard
+        if (upper.length() == 1) {
+            unsigned char c = static_cast<unsigned char>(upper[0]);
             if ((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')) {
                 return static_cast<WORD>(c);
             }
+
+            switch (c) {
+                case ';':  return VK_OEM_1;
+                case '=':
+                case '+':  return VK_OEM_PLUS;
+                case ',':
+                case '<':  return VK_OEM_COMMA;
+                case '-':
+                case '_':  return VK_OEM_MINUS;
+                case '.':
+                case '>':  return VK_OEM_PERIOD;
+                case '/':
+                case '?':  return VK_OEM_2;
+                case '`':
+                case '~':  return VK_OEM_3;
+                case '[':
+                case '{':  return VK_OEM_4;
+                case '\\':
+                case '|':  return VK_OEM_5;
+                case ']':
+                case '}':  return VK_OEM_6;
+                case '\'':
+                case '"':  return VK_OEM_7;
+                case ' ':  return VK_SPACE;
+                default:   break;
+            }
         }
+
+        // Named control, navigation, arrow, and 100% numpad keys
+        if (upper == "SPACE" || upper == "SPACEBAR") return VK_SPACE;
+        if (upper == "ENTER" || upper == "RETURN")   return VK_RETURN;
+        if (upper == "TAB")                          return VK_TAB;
+        if (upper == "BACKSPACE" || upper == "BKSP") return VK_BACK;
+        if (upper == "ESC" || upper == "ESCAPE")     return VK_ESCAPE;
+        if (upper == "CAPS" || upper == "CAPSLOCK")  return VK_CAPITAL;
+        if (upper == "PAUSE" || upper == "BREAK")    return VK_PAUSE;
+        if (upper == "PRTSC" || upper == "PRINTSCREEN" || upper == "PRINT") return VK_SNAPSHOT;
+        if (upper == "NUMLOCK")                      return VK_NUMLOCK;
+        if (upper == "SCROLLLOCK" || upper == "SCROLL") return VK_SCROLL;
+
+        // Navigation cluster
+        if (upper == "INS" || upper == "INSERT")     return VK_INSERT;
+        if (upper == "DEL" || upper == "DELETE")     return VK_DELETE;
+        if (upper == "HOME")                         return VK_HOME;
+        if (upper == "END")                          return VK_END;
+        if (upper == "PGUP" || upper == "PAGEUP")    return VK_PRIOR;
+        if (upper == "PGDN" || upper == "PAGEDOWN")  return VK_NEXT;
+
+        // Arrow keys
+        if (upper == "UP" || upper == "ARROWUP")       return VK_UP;
+        if (upper == "DOWN" || upper == "ARROWDOWN")   return VK_DOWN;
+        if (upper == "LEFT" || upper == "ARROWLEFT")   return VK_LEFT;
+        if (upper == "RIGHT" || upper == "ARROWRIGHT") return VK_RIGHT;
+
+        // Numpad keys (100% keyboard)
+        if (upper == "NUM0" || upper == "NUMPAD0") return VK_NUMPAD0;
+        if (upper == "NUM1" || upper == "NUMPAD1") return VK_NUMPAD1;
+        if (upper == "NUM2" || upper == "NUMPAD2") return VK_NUMPAD2;
+        if (upper == "NUM3" || upper == "NUMPAD3") return VK_NUMPAD3;
+        if (upper == "NUM4" || upper == "NUMPAD4") return VK_NUMPAD4;
+        if (upper == "NUM5" || upper == "NUMPAD5") return VK_NUMPAD5;
+        if (upper == "NUM6" || upper == "NUMPAD6") return VK_NUMPAD6;
+        if (upper == "NUM7" || upper == "NUMPAD7") return VK_NUMPAD7;
+        if (upper == "NUM8" || upper == "NUMPAD8") return VK_NUMPAD8;
+        if (upper == "NUM9" || upper == "NUMPAD9") return VK_NUMPAD9;
+        if (upper == "NUMMUL" || upper == "NUMPADMUL" || upper == "NUM*" || upper == "*") return VK_MULTIPLY;
+        if (upper == "NUMADD" || upper == "NUMPADADD" || upper == "NUM+")               return VK_ADD;
+        if (upper == "NUMSUB" || upper == "NUMPADSUB" || upper == "NUM-")               return VK_SUBTRACT;
+        if (upper == "NUMDOT" || upper == "NUMPADDOT" || upper == "NUMDECIMAL")         return VK_DECIMAL;
+        if (upper == "NUMDIV" || upper == "NUMPADDIV" || upper == "NUM/")               return VK_DIVIDE;
+        if (upper == "NUMENTER" || upper == "NUMPADENTER")                              return VK_RETURN;
+
+        // Named punctuation aliases
+        if (upper == "MINUS" || upper == "DASH")        return VK_OEM_MINUS;
+        if (upper == "EQUALS" || upper == "EQUAL")      return VK_OEM_PLUS;
+        if (upper == "LBRACKET" || upper == "OPENBRACKET") return VK_OEM_4;
+        if (upper == "RBRACKET" || upper == "CLOSEBRACKET") return VK_OEM_6;
+        if (upper == "BACKSLASH")                       return VK_OEM_5;
+        if (upper == "SEMICOLON")                       return VK_OEM_1;
+        if (upper == "APOSTROPHE" || upper == "QUOTE")   return VK_OEM_7;
+        if (upper == "COMMA")                           return VK_OEM_COMMA;
+        if (upper == "PERIOD" || upper == "DOT")        return VK_OEM_PERIOD;
+        if (upper == "SLASH")                           return VK_OEM_2;
+        if (upper == "GRAVE" || upper == "TILDE")       return VK_OEM_3;
 
         return 0;
     }
