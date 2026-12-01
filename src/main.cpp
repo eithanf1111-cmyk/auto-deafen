@@ -8,6 +8,9 @@
 
 #include <Geode/Geode.hpp>
 #include <Geode/modify/PlayLayer.hpp>
+#include <Geode/modify/PauseLayer.hpp>
+#include <Geode/ui/Popup.hpp>
+#include <Geode/ui/TextInput.hpp>
 #include <string>
 #include <vector>
 #include <algorithm>
@@ -18,6 +21,169 @@
 #endif
 
 using namespace geode::prelude;
+
+namespace LevelStorageHelper {
+
+    /**
+     * Generates a unique saved-value key for a given level.
+     * Uses level ID for online levels and level name for local/editor levels.
+     */
+    std::string getLevelKey(GJGameLevel* level) {
+        if (!level) return "";
+        if (level->m_levelID > 0) {
+            return fmt::format("level-percent-{}", level->m_levelID.value());
+        }
+        return fmt::format("local-level-percent-{}", std::string(level->m_levelName));
+    }
+
+    /**
+     * Returns the effective target percentage for the given level:
+     * either the level-specific override if set, or the global mod setting.
+     */
+    int getEffectiveTargetPercent(GJGameLevel* level) {
+        auto mod = Mod::get();
+        std::string key = getLevelKey(level);
+        if (!key.empty() && mod->hasSavedValue(key)) {
+            return static_cast<int>(mod->getSavedValue<int64_t>(key));
+        }
+        return static_cast<int>(mod->getSettingValue<int64_t>("percentage"));
+    }
+
+    bool hasCustomPercent(GJGameLevel* level) {
+        std::string key = getLevelKey(level);
+        return !key.empty() && Mod::get()->hasSavedValue(key);
+    }
+
+    void setCustomPercent(GJGameLevel* level, int percent) {
+        std::string key = getLevelKey(level);
+        if (!key.empty()) {
+            Mod::get()->setSavedValue<int64_t>(key, static_cast<int64_t>(percent));
+        }
+    }
+
+    void clearCustomPercent(GJGameLevel* level) {
+        std::string key = getLevelKey(level);
+        if (!key.empty()) {
+            Mod::get()->getSaveContainer().erase(key);
+        }
+    }
+}
+
+/**
+ * Custom Geode Popup opened from the Pause Menu to configure a per-level deafen percentage.
+ */
+class LevelDeafenPopup : public geode::Popup<> {
+protected:
+    GJGameLevel* m_level = nullptr;
+    TextInput* m_percentInput = nullptr;
+    CCLabelBMFont* m_statusLabel = nullptr;
+
+    bool setup() override {
+        auto pl = PlayLayer::get();
+        m_level = pl ? pl->m_level : nullptr;
+
+        this->setTitle("Auto Deafen - Level Percentage");
+
+        auto winSize = m_mainLayer->getContentSize();
+        int currentTarget = LevelStorageHelper::getEffectiveTargetPercent(m_level);
+        bool isCustom = LevelStorageHelper::hasCustomPercent(m_level);
+
+        // Status subtitle showing whether this level uses a custom value or the global default
+        std::string statusText = isCustom
+            ? fmt::format("Custom for this level: {}%", currentTarget)
+            : fmt::format("Using global default: {}%", currentTarget);
+
+        m_statusLabel = CCLabelBMFont::create(statusText.c_str(), "goldFont.fnt");
+        m_statusLabel->setScale(0.55f);
+        m_statusLabel->setPosition({ winSize.width / 2, winSize.height - 58.f });
+        m_mainLayer->addChild(m_statusLabel);
+
+        // Numeric input field (1 - 99)
+        m_percentInput = TextInput::create(110.f, "1 - 99", "bigFont.fnt");
+        m_percentInput->setFilter("0123456789");
+        m_percentInput->setMaxCharCount(2);
+        m_percentInput->setString(fmt::format("{}", currentTarget));
+        m_percentInput->setPosition({ winSize.width / 2, winSize.height / 2 + 5.f });
+        m_mainLayer->addChild(m_percentInput);
+
+        auto percentSign = CCLabelBMFont::create("%", "bigFont.fnt");
+        percentSign->setScale(0.7f);
+        percentSign->setPosition({ winSize.width / 2 + 72.f, winSize.height / 2 + 5.f });
+        m_mainLayer->addChild(percentSign);
+
+        // Button menu at the bottom of the popup
+        auto btnMenu = CCMenu::create();
+        btnMenu->setPosition({ winSize.width / 2, 36.f });
+        m_mainLayer->addChild(btnMenu);
+
+        // Save button
+        auto saveSpr = ButtonSprite::create("Save", "goldFont.fnt", "GJ_button_01.png", 0.8f);
+        auto saveBtn = CCMenuItemSpriteExtra::create(saveSpr, this, menu_selector(LevelDeafenPopup::onSave));
+        saveBtn->setPosition({ -55.f, 0.f });
+        btnMenu->addChild(saveBtn);
+
+        // Reset to Global Default button
+        auto resetSpr = ButtonSprite::create("Reset Default", "goldFont.fnt", "GJ_button_06.png", 0.7f);
+        auto resetBtn = CCMenuItemSpriteExtra::create(resetSpr, this, menu_selector(LevelDeafenPopup::onResetDefault));
+        resetBtn->setPosition({ 55.f, 0.f });
+        btnMenu->addChild(resetBtn);
+
+        return true;
+    }
+
+    void onSave(CCObject*) {
+        if (!m_level) {
+            this->onClose(nullptr);
+            return;
+        }
+
+        std::string text = m_percentInput->getString();
+        int val = 50;
+        try {
+            if (!text.empty()) {
+                val = std::stoi(text);
+            }
+        } catch (...) {
+            val = 50;
+        }
+
+        // Clamp safely between 1% and 99%
+        val = std::clamp(val, 1, 99);
+        LevelStorageHelper::setCustomPercent(m_level, val);
+
+        Notification::create(
+            fmt::format("Auto Deafen set to {}% for this level!", val),
+            NotificationIcon::Success
+        )->show();
+
+        this->onClose(nullptr);
+    }
+
+    void onResetDefault(CCObject*) {
+        if (m_level) {
+            LevelStorageHelper::clearCustomPercent(m_level);
+        }
+
+        int globalVal = static_cast<int>(Mod::get()->getSettingValue<int64_t>("percentage"));
+        Notification::create(
+            fmt::format("Reset to global default ({}%)", globalVal),
+            NotificationIcon::Info
+        )->show();
+
+        this->onClose(nullptr);
+    }
+
+public:
+    static LevelDeafenPopup* create() {
+        auto ret = new LevelDeafenPopup();
+        if (ret && ret->initAnchored(290.f, 185.f)) {
+            ret->autorelease();
+            return ret;
+        }
+        CC_SAFE_DELETE(ret);
+        return nullptr;
+    }
+};
 
 namespace InputHelper {
 
@@ -98,7 +264,7 @@ namespace InputHelper {
 class $modify(AutoDeafenPlayLayer, PlayLayer) {
     struct Fields {
         bool isCurrentlyDeafened = false;
-        bool hasFinishedAttempt = false;
+        bool hasDeafenedThisAttempt = false;
     };
 
     void setDeafenState(bool shouldDeafen) {
@@ -116,8 +282,8 @@ class $modify(AutoDeafenPlayLayer, PlayLayer) {
             return;
         }
 
-        // Do not re-trigger deafen after the player has already died or completed the level
-        if (m_fields->hasFinishedAttempt) {
+        // Only allow deafening once per attempt (prevents re-deafening on the level complete screen)
+        if (m_fields->hasDeafenedThisAttempt) {
             return;
         }
 
@@ -131,10 +297,11 @@ class $modify(AutoDeafenPlayLayer, PlayLayer) {
         }
 
         float currentPercent = this->getCurrentPercent();
-        int targetPercent = static_cast<int>(mod->getSettingValue<int64_t>("percentage"));
+        int targetPercent = LevelStorageHelper::getEffectiveTargetPercent(m_level);
 
         if (!m_fields->isCurrentlyDeafened && currentPercent >= static_cast<float>(targetPercent)) {
             log::debug("[AutoDeafen] Reached {}% (Target: {}%). Deafening...", currentPercent, targetPercent);
+            m_fields->hasDeafenedThisAttempt = true;
             setDeafenState(true);
         }
     }
@@ -142,19 +309,16 @@ class $modify(AutoDeafenPlayLayer, PlayLayer) {
     void destroyPlayer(PlayerObject* player, GameObject* object) {
         PlayLayer::destroyPlayer(player, object);
 
-        if (player == m_player1) {
-            m_fields->hasFinishedAttempt = true;
-            if (m_fields->isCurrentlyDeafened) {
-                log::debug("[AutoDeafen] Player died. Undeafening...");
-                setDeafenState(false);
-            }
+        if (player == m_player1 && m_fields->isCurrentlyDeafened) {
+            log::debug("[AutoDeafen] Player died. Undeafening...");
+            setDeafenState(false);
         }
     }
 
     void resetLevel() {
         PlayLayer::resetLevel();
 
-        m_fields->hasFinishedAttempt = false;
+        m_fields->hasDeafenedThisAttempt = false;
 
         if (m_fields->isCurrentlyDeafened) {
             log::debug("[AutoDeafen] Level reset. Undeafening...");
@@ -163,8 +327,6 @@ class $modify(AutoDeafenPlayLayer, PlayLayer) {
     }
 
     void levelComplete() {
-        m_fields->hasFinishedAttempt = true;
-
         if (m_fields->isCurrentlyDeafened) {
             log::debug("[AutoDeafen] Level completed! Undeafening...");
             setDeafenState(false);
@@ -174,13 +336,48 @@ class $modify(AutoDeafenPlayLayer, PlayLayer) {
     }
 
     void onQuit() {
-        m_fields->hasFinishedAttempt = true;
-
         if (m_fields->isCurrentlyDeafened) {
             log::debug("[AutoDeafen] Quitting level. Undeafening...");
             setDeafenState(false);
         }
 
         PlayLayer::onQuit();
+    }
+};
+
+/**
+ * Hooks into PauseLayer to add a quick-access button on the right-side menu
+ * so players can configure a custom deafen percentage per level.
+ */
+class $modify(AutoDeafenPauseLayer, PauseLayer) {
+    void customSetup() {
+        PauseLayer::customSetup();
+
+        auto rightMenu = this->getChildByID("right-button-menu");
+        if (!rightMenu) return;
+
+        auto btnSpr = CircleButtonSprite::createWithSpriteFrameName(
+            "GJ_musicOffBtn_001.png",
+            1.f,
+            CircleBaseColor::Blue,
+            CircleBaseSize::MediumAlt
+        );
+        btnSpr->setScale(0.75f);
+
+        auto deafenBtn = CCMenuItemSpriteExtra::create(
+            btnSpr,
+            this,
+            menu_selector(AutoDeafenPauseLayer::onOpenDeafenPopup)
+        );
+        deafenBtn->setID("auto-deafen-level-btn"_spr);
+
+        rightMenu->addChild(deafenBtn);
+        rightMenu->updateLayout();
+    }
+
+    void onOpenDeafenPopup(CCObject*) {
+        if (auto popup = LevelDeafenPopup::create()) {
+            popup->show();
+        }
     }
 };
