@@ -1,6 +1,6 @@
 /**
  * Auto Deafen - Geode Mod for Geometry Dash
- * 
+ *
  * Automatically triggers your Discord "Toggle Deafen" global hotkey when reaching
  * a user-configured percentage in a level, and safely undeafens upon death,
  * level reset, or exit.
@@ -103,7 +103,7 @@ namespace LevelStorageHelper {
 }
 
 /**
- * Custom Geode Popup opened from the Pause Menu to configure a per-level deafen percentage
+ * Custom Geode Popup to configure a per-level deafen percentage
  * and toggle Auto Deafen on/off for that level.
  */
 class LevelDeafenPopup : public geode::Popup {
@@ -131,7 +131,6 @@ protected:
         bool isCustom = LevelStorageHelper::hasCustomPercent(m_level);
         m_levelEnabled = LevelStorageHelper::isLevelEnabled(m_level);
 
-        // Status subtitle showing whether this level uses a custom value or the global default
         std::string statusText = isCustom
             ? fmt::format("Custom for this level: {}%", currentTarget)
             : fmt::format("Using global default: {}%", currentTarget);
@@ -141,7 +140,6 @@ protected:
         m_statusLabel->setPosition({ winSize.width / 2, winSize.height - 54.f });
         m_mainLayer->addChild(m_statusLabel);
 
-        // Per-level Enable/Disable checkbox (defaults to OFF)
         auto toggleMenu = CCMenu::create();
         toggleMenu->setPosition({ winSize.width / 2, winSize.height - 84.f });
         m_mainLayer->addChild(toggleMenu);
@@ -155,7 +153,6 @@ protected:
             menu_selector(LevelDeafenPopup::onToggleLevelEnabled)
         );
         if (m_enableToggle) {
-            // Sync toggle visual state so m_enableToggle->isToggled() matches m_levelEnabled
             if (m_enableToggle->isToggled() != m_levelEnabled) {
                 m_enableToggle->toggle(m_levelEnabled);
             }
@@ -170,7 +167,6 @@ protected:
         toggleLabel->setPosition({ -34.f, 0.f });
         toggleMenu->addChild(toggleLabel);
 
-        // Numeric input field (1 - 99)
         m_percentInput = TextInput::create(110.f, "1 - 99", "bigFont.fnt");
         m_percentInput->setFilter("0123456789");
         m_percentInput->setMaxCharCount(2);
@@ -183,18 +179,15 @@ protected:
         percentSign->setPosition({ winSize.width / 2 + 72.f, winSize.height / 2 - 12.f });
         m_mainLayer->addChild(percentSign);
 
-        // Button menu at the bottom of the popup
         auto btnMenu = CCMenu::create();
         btnMenu->setPosition({ winSize.width / 2, 34.f });
         m_mainLayer->addChild(btnMenu);
 
-        // Save button
         auto saveSpr = ButtonSprite::create("Save", "goldFont.fnt", "GJ_button_01.png", 0.8f);
         auto saveBtn = CCMenuItemSpriteExtra::create(saveSpr, this, menu_selector(LevelDeafenPopup::onSave));
         saveBtn->setPosition({ -60.f, 0.f });
         btnMenu->addChild(saveBtn);
 
-        // Reset to Global Default button
         auto resetSpr = ButtonSprite::create("Reset Default", "goldFont.fnt", "GJ_button_06.png", 0.7f);
         auto resetBtn = CCMenuItemSpriteExtra::create(resetSpr, this, menu_selector(LevelDeafenPopup::onResetDefault));
         resetBtn->setPosition({ 60.f, 0.f });
@@ -204,7 +197,6 @@ protected:
     }
 
     void onToggleLevelEnabled(CCObject*) {
-        // CCMenuItemToggler already flips isToggled() to the new state before calling this handler
         m_levelEnabled = m_enableToggle ? m_enableToggle->isToggled() : !m_levelEnabled;
     }
 
@@ -214,7 +206,6 @@ protected:
             return;
         }
 
-        // Sync directly from m_levelEnabled / isToggled() without inverting
         bool nextEnabled = m_enableToggle ? m_enableToggle->isToggled() : m_levelEnabled;
         m_levelEnabled = nextEnabled;
         LevelStorageHelper::setLevelEnabled(m_level, nextEnabled);
@@ -229,7 +220,6 @@ protected:
             val = 50;
         }
 
-        // Clamp safely between 1% and 99%
         val = std::clamp(val, 1, 99);
         LevelStorageHelper::setCustomPercent(m_level, val);
 
@@ -283,7 +273,6 @@ CCMenuItemSpriteExtra* createAutoDeafenButton(CCObject* target, SEL_MenuHandler 
         CircleBaseSize::MediumAlt
     );
     if (!btnSpr) {
-        // Ultra-safe fallback using ButtonSprite if sprite frame lookup ever fails
         auto fallbackSpr = ButtonSprite::create("Deafen %", "goldFont.fnt", "GJ_button_05.png", 0.6f);
         return CCMenuItemSpriteExtra::create(fallbackSpr, target, callback);
     }
@@ -300,7 +289,6 @@ namespace InputHelper {
     WORD getVirtualKeyCode(std::string keyStr) {
         if (keyStr.empty()) return 0;
 
-        // Trim leading/trailing whitespace
         while (!keyStr.empty() && std::isspace(static_cast<unsigned char>(keyStr.front()))) {
             keyStr.erase(keyStr.begin());
         }
@@ -410,17 +398,17 @@ namespace InputHelper {
         if (upper == "NUMENTER" || upper == "NUMPADENTER")                              return VK_RETURN;
 
         // Named punctuation aliases
-        if (upper == "MINUS" || upper == "DASH")        return VK_OEM_MINUS;
-        if (upper == "EQUALS" || upper == "EQUAL")      return VK_OEM_PLUS;
+        if (upper == "MINUS" || upper == "DASH")           return VK_OEM_MINUS;
+        if (upper == "EQUALS" || upper == "EQUAL")         return VK_OEM_PLUS;
         if (upper == "LBRACKET" || upper == "OPENBRACKET") return VK_OEM_4;
         if (upper == "RBRACKET" || upper == "CLOSEBRACKET") return VK_OEM_6;
-        if (upper == "BACKSLASH")                       return VK_OEM_5;
-        if (upper == "SEMICOLON")                       return VK_OEM_1;
-        if (upper == "APOSTROPHE" || upper == "QUOTE")   return VK_OEM_7;
-        if (upper == "COMMA")                           return VK_OEM_COMMA;
-        if (upper == "PERIOD" || upper == "DOT")        return VK_OEM_PERIOD;
-        if (upper == "SLASH")                           return VK_OEM_2;
-        if (upper == "GRAVE" || upper == "TILDE")       return VK_OEM_3;
+        if (upper == "BACKSLASH")                          return VK_OEM_5;
+        if (upper == "SEMICOLON")                          return VK_OEM_1;
+        if (upper == "APOSTROPHE" || upper == "QUOTE")      return VK_OEM_7;
+        if (upper == "COMMA")                              return VK_OEM_COMMA;
+        if (upper == "PERIOD" || upper == "DOT")           return VK_OEM_PERIOD;
+        if (upper == "SLASH")                              return VK_OEM_2;
+        if (upper == "GRAVE" || upper == "TILDE")          return VK_OEM_3;
 
         return 0;
     }
@@ -494,12 +482,10 @@ class $modify(AutoDeafenPlayLayer, PlayLayer) {
             return;
         }
 
-        // Respect per-level toggle (defaults to OFF)
         if (!LevelStorageHelper::isLevelEnabled(m_level)) {
             return;
         }
 
-        // Only allow deafening once per attempt (prevents re-deafening on the level complete screen)
         if (m_fields->hasDeafenedThisAttempt) {
             return;
         }
@@ -562,10 +548,6 @@ class $modify(AutoDeafenPlayLayer, PlayLayer) {
     }
 };
 
-/**
- * Hooks into PauseLayer to add a quick-access button on the right-side menu
- * so players can configure a custom deafen percentage per level.
- */
 class $modify(AutoDeafenPauseLayer, PauseLayer) {
     void customSetup() {
         PauseLayer::customSetup();
@@ -576,14 +558,12 @@ class $modify(AutoDeafenPauseLayer, PauseLayer) {
         );
         deafenBtn->setID("auto-deafen-level-btn"_spr);
 
-        // 1. Try Node IDs "right-button-menu" first if available
         if (auto rightMenu = this->getChildByID("right-button-menu")) {
             rightMenu->addChild(deafenBtn);
             rightMenu->updateLayout();
             return;
         }
 
-        // 2. Fallback: create our own right-side menu so it works even without Node IDs installed
         auto winSize = CCDirector::sharedDirector()->getWinSize();
         auto fallbackMenu = CCMenu::create();
         fallbackMenu->setPosition({ winSize.width - 36.f, winSize.height / 2.f - 45.f });
@@ -598,9 +578,6 @@ class $modify(AutoDeafenPauseLayer, PauseLayer) {
     }
 };
 
-/**
- * Also adds the per-level Auto Deafen button to the Level Info screen (online levels).
- */
 class $modify(AutoDeafenLevelInfoLayer, LevelInfoLayer) {
     bool init(GJGameLevel* level, bool challenge) {
         if (!LevelInfoLayer::init(level, challenge)) return false;
@@ -632,9 +609,6 @@ class $modify(AutoDeafenLevelInfoLayer, LevelInfoLayer) {
     }
 };
 
-/**
- * Also adds the per-level Auto Deafen button to the Edit/Local Level screen.
- */
 class $modify(AutoDeafenEditLevelLayer, EditLevelLayer) {
     bool init(GJGameLevel* level) {
         if (!EditLevelLayer::init(level)) return false;
