@@ -9,6 +9,8 @@
 #include <Geode/Geode.hpp>
 #include <Geode/modify/PlayLayer.hpp>
 #include <Geode/modify/PauseLayer.hpp>
+#include <Geode/modify/LevelInfoLayer.hpp>
+#include <Geode/modify/EditLevelLayer.hpp>
 #include <Geode/ui/Popup.hpp>
 #include <Geode/ui/TextInput.hpp>
 #include <string>
@@ -78,11 +80,15 @@ protected:
     TextInput* m_percentInput = nullptr;
     CCLabelBMFont* m_statusLabel = nullptr;
 
-    bool init() {
+    bool init(GJGameLevel* level) {
         if (!Popup::init(290.f, 185.f)) return false;
 
-        auto pl = PlayLayer::get();
-        m_level = pl ? pl->m_level : nullptr;
+        m_level = level;
+        if (!m_level) {
+            if (auto pl = PlayLayer::get()) {
+                m_level = pl->m_level;
+            }
+        }
 
         this->setTitle("Auto Deafen - Level Percentage");
 
@@ -176,9 +182,9 @@ protected:
     }
 
 public:
-    static LevelDeafenPopup* create() {
+    static LevelDeafenPopup* create(GJGameLevel* level = nullptr) {
         auto ret = new LevelDeafenPopup();
-        if (ret && ret->init()) {
+        if (ret && ret->init(level)) {
             ret->autorelease();
             return ret;
         }
@@ -186,6 +192,25 @@ public:
         return nullptr;
     }
 };
+
+/**
+ * Helper to create a guaranteed-valid button sprite using a globally loaded GD texture.
+ */
+CCMenuItemSpriteExtra* createAutoDeafenButton(CCObject* target, SEL_MenuHandler callback) {
+    auto btnSpr = CircleButtonSprite::createWithSpriteFrameName(
+        "GJ_optionsBtn_001.png",
+        1.f,
+        CircleBaseColor::Blue,
+        CircleBaseSize::MediumAlt
+    );
+    if (!btnSpr) {
+        // Ultra-safe fallback using ButtonSprite if sprite frame lookup ever fails
+        auto fallbackSpr = ButtonSprite::create("Deafen %", "goldFont.fnt", "GJ_button_05.png", 0.6f);
+        return CCMenuItemSpriteExtra::create(fallbackSpr, target, callback);
+    }
+    btnSpr->setScale(0.75f);
+    return CCMenuItemSpriteExtra::create(btnSpr, target, callback);
+}
 
 namespace InputHelper {
 
@@ -355,30 +380,97 @@ class $modify(AutoDeafenPauseLayer, PauseLayer) {
     void customSetup() {
         PauseLayer::customSetup();
 
-        auto rightMenu = this->getChildByID("right-button-menu");
-        if (!rightMenu) return;
-
-        auto btnSpr = CircleButtonSprite::createWithSpriteFrameName(
-            "GJ_musicOffBtn_001.png",
-            1.f,
-            CircleBaseColor::Blue,
-            CircleBaseSize::MediumAlt
-        );
-        btnSpr->setScale(0.75f);
-
-        auto deafenBtn = CCMenuItemSpriteExtra::create(
-            btnSpr,
+        auto deafenBtn = createAutoDeafenButton(
             this,
             menu_selector(AutoDeafenPauseLayer::onOpenDeafenPopup)
         );
         deafenBtn->setID("auto-deafen-level-btn"_spr);
 
-        rightMenu->addChild(deafenBtn);
-        rightMenu->updateLayout();
+        // 1. Try Node IDs "right-button-menu" first if available
+        if (auto rightMenu = this->getChildByID("right-button-menu")) {
+            rightMenu->addChild(deafenBtn);
+            rightMenu->updateLayout();
+            return;
+        }
+
+        // 2. Fallback: create our own right-side menu so it works even without Node IDs installed
+        auto winSize = CCDirector::sharedDirector()->getWinSize();
+        auto fallbackMenu = CCMenu::create();
+        fallbackMenu->setPosition({ winSize.width - 36.f, winSize.height / 2.f - 45.f });
+        fallbackMenu->addChild(deafenBtn);
+        this->addChild(fallbackMenu, 10);
     }
 
     void onOpenDeafenPopup(CCObject*) {
         if (auto popup = LevelDeafenPopup::create()) {
+            popup->show();
+        }
+    }
+};
+
+/**
+ * Also adds the per-level Auto Deafen button to the Level Info screen (online levels).
+ */
+class $modify(AutoDeafenLevelInfoLayer, LevelInfoLayer) {
+    bool init(GJGameLevel* level, bool challenge) {
+        if (!LevelInfoLayer::init(level, challenge)) return false;
+
+        auto deafenBtn = createAutoDeafenButton(
+            this,
+            menu_selector(AutoDeafenLevelInfoLayer::onOpenDeafenPopup)
+        );
+        deafenBtn->setID("auto-deafen-info-btn"_spr);
+
+        if (auto leftMenu = this->getChildByID("left-side-menu")) {
+            leftMenu->addChild(deafenBtn);
+            leftMenu->updateLayout();
+        } else {
+            auto winSize = CCDirector::sharedDirector()->getWinSize();
+            auto menu = CCMenu::create();
+            menu->setPosition({ 32.f, winSize.height / 2.f - 60.f });
+            menu->addChild(deafenBtn);
+            this->addChild(menu, 10);
+        }
+
+        return true;
+    }
+
+    void onOpenDeafenPopup(CCObject*) {
+        if (auto popup = LevelDeafenPopup::create(this->m_level)) {
+            popup->show();
+        }
+    }
+};
+
+/**
+ * Also adds the per-level Auto Deafen button to the Edit/Local Level screen.
+ */
+class $modify(AutoDeafenEditLevelLayer, EditLevelLayer) {
+    bool init(GJGameLevel* level) {
+        if (!EditLevelLayer::init(level)) return false;
+
+        auto deafenBtn = createAutoDeafenButton(
+            this,
+            menu_selector(AutoDeafenEditLevelLayer::onOpenDeafenPopup)
+        );
+        deafenBtn->setID("auto-deafen-edit-btn"_spr);
+
+        if (auto leftMenu = this->getChildByID("level-actions-menu")) {
+            leftMenu->addChild(deafenBtn);
+            leftMenu->updateLayout();
+        } else {
+            auto winSize = CCDirector::sharedDirector()->getWinSize();
+            auto menu = CCMenu::create();
+            menu->setPosition({ 32.f, winSize.height / 2.f - 60.f });
+            menu->addChild(deafenBtn);
+            this->addChild(menu, 10);
+        }
+
+        return true;
+    }
+
+    void onOpenDeafenPopup(CCObject*) {
+        if (auto popup = LevelDeafenPopup::create(this->m_level)) {
             popup->show();
         }
     }
