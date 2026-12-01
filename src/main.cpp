@@ -72,13 +72,15 @@ namespace LevelStorageHelper {
 /**
  * Custom Geode Popup opened from the Pause Menu to configure a per-level deafen percentage.
  */
-class LevelDeafenPopup : public geode::Popup<> {
+class LevelDeafenPopup : public geode::Popup {
 protected:
     GJGameLevel* m_level = nullptr;
     TextInput* m_percentInput = nullptr;
     CCLabelBMFont* m_statusLabel = nullptr;
 
-    bool setup() override {
+    bool init() {
+        if (!Popup::init(290.f, 185.f)) return false;
+
         auto pl = PlayLayer::get();
         m_level = pl ? pl->m_level : nullptr;
 
@@ -176,7 +178,7 @@ protected:
 public:
     static LevelDeafenPopup* create() {
         auto ret = new LevelDeafenPopup();
-        if (ret && ret->initAnchored(290.f, 185.f)) {
+        if (ret && ret->init()) {
             ret->autorelease();
             return ret;
         }
