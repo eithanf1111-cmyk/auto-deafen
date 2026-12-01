@@ -69,19 +69,52 @@ namespace LevelStorageHelper {
             Mod::get()->getSaveContainer().erase(key);
         }
     }
+
+    /**
+     * Generates a unique saved-value key for enabling/disabling Auto Deafen on a specific level.
+     */
+    std::string getLevelEnabledKey(GJGameLevel* level) {
+        if (!level) return "";
+        if (level->m_levelID > 0) {
+            return fmt::format("level-enabled-{}", level->m_levelID.value());
+        }
+        return fmt::format("local-level-enabled-{}", std::string(level->m_levelName));
+    }
+
+    /**
+     * Returns whether Auto Deafen is enabled for the given level.
+     * Defaults to false (OFF) for levels that have not been explicitly enabled.
+     */
+    bool isLevelEnabled(GJGameLevel* level) {
+        auto mod = Mod::get();
+        std::string key = getLevelEnabledKey(level);
+        if (!key.empty() && mod->hasSavedValue(key)) {
+            return mod->getSavedValue<bool>(key);
+        }
+        return false;
+    }
+
+    void setLevelEnabled(GJGameLevel* level, bool enabled) {
+        std::string key = getLevelEnabledKey(level);
+        if (!key.empty()) {
+            Mod::get()->setSavedValue<bool>(key, enabled);
+        }
+    }
 }
 
 /**
- * Custom Geode Popup opened from the Pause Menu to configure a per-level deafen percentage.
+ * Custom Geode Popup opened from the Pause Menu to configure a per-level deafen percentage
+ * and toggle Auto Deafen on/off for that level.
  */
 class LevelDeafenPopup : public geode::Popup {
 protected:
     GJGameLevel* m_level = nullptr;
     TextInput* m_percentInput = nullptr;
+    CCMenuItemToggler* m_enableToggle = nullptr;
     CCLabelBMFont* m_statusLabel = nullptr;
 
     bool init(GJGameLevel* level) {
-        if (!Popup::init(290.f, 185.f)) return false;
+        if (!Popup::init(310.f, 220.f)) return false;
 
         m_level = level;
         if (!m_level) {
@@ -90,11 +123,12 @@ protected:
             }
         }
 
-        this->setTitle("Auto Deafen - Level Percentage");
+        this->setTitle("Auto Deafen - Level Settings");
 
         auto winSize = m_mainLayer->getContentSize();
         int currentTarget = LevelStorageHelper::getEffectiveTargetPercent(m_level);
         bool isCustom = LevelStorageHelper::hasCustomPercent(m_level);
+        bool levelEnabled = LevelStorageHelper::isLevelEnabled(m_level);
 
         // Status subtitle showing whether this level uses a custom value or the global default
         std::string statusText = isCustom
@@ -102,41 +136,71 @@ protected:
             : fmt::format("Using global default: {}%", currentTarget);
 
         m_statusLabel = CCLabelBMFont::create(statusText.c_str(), "goldFont.fnt");
-        m_statusLabel->setScale(0.55f);
-        m_statusLabel->setPosition({ winSize.width / 2, winSize.height - 58.f });
+        m_statusLabel->setScale(0.52f);
+        m_statusLabel->setPosition({ winSize.width / 2, winSize.height - 54.f });
         m_mainLayer->addChild(m_statusLabel);
+
+        // Per-level Enable/Disable checkbox (defaults to OFF)
+        auto toggleMenu = CCMenu::create();
+        toggleMenu->setPosition({ winSize.width / 2, winSize.height - 84.f });
+        m_mainLayer->addChild(toggleMenu);
+
+        auto onSpr = CCSprite::createWithSpriteFrameName("GJ_checkOn_001.png");
+        auto offSpr = CCSprite::createWithSpriteFrameName("GJ_checkOff_001.png");
+        m_enableToggle = CCMenuItemToggler::create(
+            offSpr,
+            onSpr,
+            this,
+            menu_selector(LevelDeafenPopup::onToggleLevelEnabled)
+        );
+        if (m_enableToggle) {
+            m_enableToggle->toggle(levelEnabled);
+            m_enableToggle->setScale(0.85f);
+            m_enableToggle->setPosition({ -58.f, 0.f });
+            toggleMenu->addChild(m_enableToggle);
+        }
+
+        auto toggleLabel = CCLabelBMFont::create("Enable for Level", "bigFont.fnt");
+        toggleLabel->setScale(0.42f);
+        toggleLabel->setAnchorPoint({ 0.f, 0.5f });
+        toggleLabel->setPosition({ -34.f, 0.f });
+        toggleMenu->addChild(toggleLabel);
 
         // Numeric input field (1 - 99)
         m_percentInput = TextInput::create(110.f, "1 - 99", "bigFont.fnt");
         m_percentInput->setFilter("0123456789");
         m_percentInput->setMaxCharCount(2);
         m_percentInput->setString(fmt::format("{}", currentTarget));
-        m_percentInput->setPosition({ winSize.width / 2, winSize.height / 2 + 5.f });
+        m_percentInput->setPosition({ winSize.width / 2, winSize.height / 2 - 12.f });
         m_mainLayer->addChild(m_percentInput);
 
         auto percentSign = CCLabelBMFont::create("%", "bigFont.fnt");
         percentSign->setScale(0.7f);
-        percentSign->setPosition({ winSize.width / 2 + 72.f, winSize.height / 2 + 5.f });
+        percentSign->setPosition({ winSize.width / 2 + 72.f, winSize.height / 2 - 12.f });
         m_mainLayer->addChild(percentSign);
 
         // Button menu at the bottom of the popup
         auto btnMenu = CCMenu::create();
-        btnMenu->setPosition({ winSize.width / 2, 36.f });
+        btnMenu->setPosition({ winSize.width / 2, 34.f });
         m_mainLayer->addChild(btnMenu);
 
         // Save button
         auto saveSpr = ButtonSprite::create("Save", "goldFont.fnt", "GJ_button_01.png", 0.8f);
         auto saveBtn = CCMenuItemSpriteExtra::create(saveSpr, this, menu_selector(LevelDeafenPopup::onSave));
-        saveBtn->setPosition({ -55.f, 0.f });
+        saveBtn->setPosition({ -60.f, 0.f });
         btnMenu->addChild(saveBtn);
 
         // Reset to Global Default button
         auto resetSpr = ButtonSprite::create("Reset Default", "goldFont.fnt", "GJ_button_06.png", 0.7f);
         auto resetBtn = CCMenuItemSpriteExtra::create(resetSpr, this, menu_selector(LevelDeafenPopup::onResetDefault));
-        resetBtn->setPosition({ 55.f, 0.f });
+        resetBtn->setPosition({ 60.f, 0.f });
         btnMenu->addChild(resetBtn);
 
         return true;
+    }
+
+    void onToggleLevelEnabled(CCObject*) {
+        // CCMenuItemToggler toggles its state automatically before invoking the callback
     }
 
     void onSave(CCObject*) {
@@ -145,7 +209,11 @@ protected:
             return;
         }
 
-        std::string text = m_percentInput->getString();
+        // Save per-level enabled state (note: toggle(val) in GD expects the desired next state)
+        bool nextEnabled = m_enableToggle ? !m_enableToggle->isToggled() : false;
+        LevelStorageHelper::setLevelEnabled(m_level, nextEnabled);
+
+        std::string text = m_percentInput ? m_percentInput->getString() : "";
         int val = 50;
         try {
             if (!text.empty()) {
@@ -160,7 +228,11 @@ protected:
         LevelStorageHelper::setCustomPercent(m_level, val);
 
         Notification::create(
-            fmt::format("Auto Deafen set to {}% for this level!", val),
+            fmt::format(
+                "Saved: {}% ({})",
+                val,
+                nextEnabled ? "Enabled for level" : "Disabled for level"
+            ),
             NotificationIcon::Success
         )->show();
 
@@ -170,11 +242,12 @@ protected:
     void onResetDefault(CCObject*) {
         if (m_level) {
             LevelStorageHelper::clearCustomPercent(m_level);
+            LevelStorageHelper::setLevelEnabled(m_level, false);
         }
 
         int globalVal = static_cast<int>(Mod::get()->getSettingValue<int64_t>("percentage"));
         Notification::create(
-            fmt::format("Reset to global default ({}%)", globalVal),
+            fmt::format("Reset to {}% (Level toggle: OFF)", globalVal),
             NotificationIcon::Info
         )->show();
 
@@ -306,6 +379,11 @@ class $modify(AutoDeafenPlayLayer, PlayLayer) {
 
         auto mod = Mod::get();
         if (!mod->getSettingValue<bool>("enabled")) {
+            return;
+        }
+
+        // Respect per-level toggle (defaults to OFF)
+        if (!LevelStorageHelper::isLevelEnabled(m_level)) {
             return;
         }
 
