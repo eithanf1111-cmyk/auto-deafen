@@ -283,19 +283,25 @@ CCMenuItemSpriteExtra* createAutoDeafenButton(CCObject* target, SEL_MenuHandler 
 namespace InputHelper {
 
     /**
-     * Converts a human-readable key name from a 100% keyboard (case-insensitive)
+     * Converts a human-readable key name or symbol from a 100% keyboard (case-insensitive)
      * into a Windows Virtual-Key (VK) code.
      */
     WORD getVirtualKeyCode(std::string keyStr) {
         if (keyStr.empty()) return 0;
 
-        while (!keyStr.empty() && std::isspace(static_cast<unsigned char>(keyStr.front()))) {
-            keyStr.erase(keyStr.begin());
-        }
-        while (!keyStr.empty() && std::isspace(static_cast<unsigned char>(keyStr.back()))) {
-            keyStr.pop_back();
+        if (keyStr != " ") {
+            while (!keyStr.empty() && std::isspace(static_cast<unsigned char>(keyStr.front()))) {
+                keyStr.erase(keyStr.begin());
+            }
+            while (!keyStr.empty() && std::isspace(static_cast<unsigned char>(keyStr.back()))) {
+                keyStr.pop_back();
+            }
         }
         if (keyStr.empty()) return 0;
+
+        // UTF-8 symbol support (× -> Numpad Multiply, ÷ -> Numpad Divide)
+        if (keyStr == "\xC3\x97") return VK_MULTIPLY; // ×
+        if (keyStr == "\xC3\xB7") return VK_DIVIDE;   // ÷
 
         std::string upper = keyStr;
         std::transform(upper.begin(), upper.end(), upper.begin(), [](unsigned char c) {
@@ -319,7 +325,7 @@ namespace InputHelper {
             }
         }
 
-        // Single character A-Z, 0-9, or standard punctuation/symbols on a 100% keyboard
+        // Single character A-Z, 0-9, or shifted/unshifted symbols on a 100% keyboard
         if (upper.length() == 1) {
             unsigned char c = static_cast<unsigned char>(upper[0]);
             if ((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')) {
@@ -327,7 +333,21 @@ namespace InputHelper {
             }
 
             switch (c) {
-                case ';':  return VK_OEM_1;
+                // Number-row shifted symbols (map to their physical digit keys 1-0)
+                case '!':  return '1';
+                case '@':  return '2';
+                case '#':  return '3';
+                case '$':  return '4';
+                case '%':  return '5';
+                case '^':  return '6';
+                case '&':  return '7';
+                case '*':  return '8';
+                case '(':  return '9';
+                case ')':  return '0';
+
+                // OEM punctuation & symbols
+                case ';':
+                case ':':  return VK_OEM_1;
                 case '=':
                 case '+':  return VK_OEM_PLUS;
                 case ',':
@@ -390,25 +410,33 @@ namespace InputHelper {
         if (upper == "NUM7" || upper == "NUMPAD7") return VK_NUMPAD7;
         if (upper == "NUM8" || upper == "NUMPAD8") return VK_NUMPAD8;
         if (upper == "NUM9" || upper == "NUMPAD9") return VK_NUMPAD9;
-        if (upper == "NUMMUL" || upper == "NUMPADMUL" || upper == "NUM*" || upper == "*") return VK_MULTIPLY;
-        if (upper == "NUMADD" || upper == "NUMPADADD" || upper == "NUM+")               return VK_ADD;
-        if (upper == "NUMSUB" || upper == "NUMPADSUB" || upper == "NUM-")               return VK_SUBTRACT;
-        if (upper == "NUMDOT" || upper == "NUMPADDOT" || upper == "NUMDECIMAL")         return VK_DECIMAL;
-        if (upper == "NUMDIV" || upper == "NUMPADDIV" || upper == "NUM/")               return VK_DIVIDE;
-        if (upper == "NUMENTER" || upper == "NUMPADENTER")                              return VK_RETURN;
+        if (upper == "NUMMUL" || upper == "NUMPADMUL" || upper == "NUM*" || upper == "MULTIPLY") return VK_MULTIPLY;
+        if (upper == "NUMADD" || upper == "NUMPADADD" || upper == "NUM+" || upper == "ADD")      return VK_ADD;
+        if (upper == "NUMSUB" || upper == "NUMPADSUB" || upper == "NUM-" || upper == "SUBTRACT") return VK_SUBTRACT;
+        if (upper == "NUMDOT" || upper == "NUMPADDOT" || upper == "NUMDECIMAL")                   return VK_DECIMAL;
+        if (upper == "NUMDIV" || upper == "NUMPADDIV" || upper == "NUM/" || upper == "DIVIDE")   return VK_DIVIDE;
+        if (upper == "NUMENTER" || upper == "NUMPADENTER")                                        return VK_RETURN;
 
-        // Named punctuation aliases
-        if (upper == "MINUS" || upper == "DASH")           return VK_OEM_MINUS;
-        if (upper == "EQUALS" || upper == "EQUAL")         return VK_OEM_PLUS;
-        if (upper == "LBRACKET" || upper == "OPENBRACKET") return VK_OEM_4;
-        if (upper == "RBRACKET" || upper == "CLOSEBRACKET") return VK_OEM_6;
-        if (upper == "BACKSLASH")                          return VK_OEM_5;
-        if (upper == "SEMICOLON")                          return VK_OEM_1;
-        if (upper == "APOSTROPHE" || upper == "QUOTE")      return VK_OEM_7;
-        if (upper == "COMMA")                              return VK_OEM_COMMA;
-        if (upper == "PERIOD" || upper == "DOT")           return VK_OEM_PERIOD;
-        if (upper == "SLASH")                              return VK_OEM_2;
-        if (upper == "GRAVE" || upper == "TILDE")          return VK_OEM_3;
+        // Named punctuation & symbol aliases
+        if (upper == "MINUS" || upper == "DASH" || upper == "UNDERSCORE") return VK_OEM_MINUS;
+        if (upper == "EQUALS" || upper == "EQUAL" || upper == "PLUS")     return VK_OEM_PLUS;
+        if (upper == "LBRACKET" || upper == "OPENBRACKET")                return VK_OEM_4;
+        if (upper == "RBRACKET" || upper == "CLOSEBRACKET")               return VK_OEM_6;
+        if (upper == "BACKSLASH" || upper == "PIPE")                      return VK_OEM_5;
+        if (upper == "SEMICOLON" || upper == "COLON")                     return VK_OEM_1;
+        if (upper == "APOSTROPHE" || upper == "QUOTE" || upper == "DOUBLEQUOTE") return VK_OEM_7;
+        if (upper == "COMMA")                                             return VK_OEM_COMMA;
+        if (upper == "PERIOD" || upper == "DOT")                          return VK_OEM_PERIOD;
+        if (upper == "SLASH" || upper == "QUESTION")                      return VK_OEM_2;
+        if (upper == "GRAVE" || upper == "TILDE")                         return VK_OEM_3;
+        if (upper == "EXCLAMATION" || upper == "BANG")                    return '1';
+        if (upper == "AT")                                                return '2';
+        if (upper == "HASH" || upper == "POUND")                          return '3';
+        if (upper == "DOLLAR")                                            return '4';
+        if (upper == "PERCENT")                                           return '5';
+        if (upper == "CARET")                                             return '6';
+        if (upper == "AMPERSAND")                                         return '7';
+        if (upper == "ASTERISK")                                          return '8';
 
         return 0;
     }
