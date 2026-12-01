@@ -98,6 +98,7 @@ namespace InputHelper {
 class $modify(AutoDeafenPlayLayer, PlayLayer) {
     struct Fields {
         bool isCurrentlyDeafened = false;
+        bool hasFinishedAttempt = false;
     };
 
     void setDeafenState(bool shouldDeafen) {
@@ -112,6 +113,11 @@ class $modify(AutoDeafenPlayLayer, PlayLayer) {
 
         auto mod = Mod::get();
         if (!mod->getSettingValue<bool>("enabled")) {
+            return;
+        }
+
+        // Do not re-trigger deafen after the player has already died or completed the level
+        if (m_fields->hasFinishedAttempt) {
             return;
         }
 
@@ -136,14 +142,19 @@ class $modify(AutoDeafenPlayLayer, PlayLayer) {
     void destroyPlayer(PlayerObject* player, GameObject* object) {
         PlayLayer::destroyPlayer(player, object);
 
-        if (player == m_player1 && m_fields->isCurrentlyDeafened) {
-            log::debug("[AutoDeafen] Player died. Undeafening...");
-            setDeafenState(false);
+        if (player == m_player1) {
+            m_fields->hasFinishedAttempt = true;
+            if (m_fields->isCurrentlyDeafened) {
+                log::debug("[AutoDeafen] Player died. Undeafening...");
+                setDeafenState(false);
+            }
         }
     }
 
     void resetLevel() {
         PlayLayer::resetLevel();
+
+        m_fields->hasFinishedAttempt = false;
 
         if (m_fields->isCurrentlyDeafened) {
             log::debug("[AutoDeafen] Level reset. Undeafening...");
@@ -152,15 +163,19 @@ class $modify(AutoDeafenPlayLayer, PlayLayer) {
     }
 
     void levelComplete() {
-        PlayLayer::levelComplete();
+        m_fields->hasFinishedAttempt = true;
 
         if (m_fields->isCurrentlyDeafened) {
             log::debug("[AutoDeafen] Level completed! Undeafening...");
             setDeafenState(false);
         }
+
+        PlayLayer::levelComplete();
     }
 
     void onQuit() {
+        m_fields->hasFinishedAttempt = true;
+
         if (m_fields->isCurrentlyDeafened) {
             log::debug("[AutoDeafen] Quitting level. Undeafening...");
             setDeafenState(false);
