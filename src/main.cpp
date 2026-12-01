@@ -112,6 +112,7 @@ protected:
     TextInput* m_percentInput = nullptr;
     CCMenuItemToggler* m_enableToggle = nullptr;
     CCLabelBMFont* m_statusLabel = nullptr;
+    bool m_levelEnabled = false;
 
     bool init(GJGameLevel* level) {
         if (!Popup::init(310.f, 220.f)) return false;
@@ -128,7 +129,7 @@ protected:
         auto winSize = m_mainLayer->getContentSize();
         int currentTarget = LevelStorageHelper::getEffectiveTargetPercent(m_level);
         bool isCustom = LevelStorageHelper::hasCustomPercent(m_level);
-        bool levelEnabled = LevelStorageHelper::isLevelEnabled(m_level);
+        m_levelEnabled = LevelStorageHelper::isLevelEnabled(m_level);
 
         // Status subtitle showing whether this level uses a custom value or the global default
         std::string statusText = isCustom
@@ -154,7 +155,10 @@ protected:
             menu_selector(LevelDeafenPopup::onToggleLevelEnabled)
         );
         if (m_enableToggle) {
-            m_enableToggle->toggle(levelEnabled);
+            // Sync toggle visual state so m_enableToggle->isToggled() matches m_levelEnabled
+            if (m_enableToggle->isToggled() != m_levelEnabled) {
+                m_enableToggle->toggle(m_levelEnabled);
+            }
             m_enableToggle->setScale(0.85f);
             m_enableToggle->setPosition({ -58.f, 0.f });
             toggleMenu->addChild(m_enableToggle);
@@ -200,7 +204,8 @@ protected:
     }
 
     void onToggleLevelEnabled(CCObject*) {
-        // CCMenuItemToggler toggles its state automatically before invoking the callback
+        // CCMenuItemToggler already flips isToggled() to the new state before calling this handler
+        m_levelEnabled = m_enableToggle ? m_enableToggle->isToggled() : !m_levelEnabled;
     }
 
     void onSave(CCObject*) {
@@ -209,8 +214,9 @@ protected:
             return;
         }
 
-        // Save per-level enabled state (note: toggle(val) in GD expects the desired next state)
-        bool nextEnabled = m_enableToggle ? !m_enableToggle->isToggled() : false;
+        // Sync directly from m_levelEnabled / isToggled() without inverting
+        bool nextEnabled = m_enableToggle ? m_enableToggle->isToggled() : m_levelEnabled;
+        m_levelEnabled = nextEnabled;
         LevelStorageHelper::setLevelEnabled(m_level, nextEnabled);
 
         std::string text = m_percentInput ? m_percentInput->getString() : "";
