@@ -560,55 +560,55 @@ class $modify(AutoDeafenPlayLayer, PlayLayer) {
 
 class $modify(AutoDeafenPauseLayer, PauseLayer) {
     struct Fields {
-        CCNode* deafenContainer = nullptr;
-        CCNode* rightMenuParent = nullptr;
-        CCNode* centerMenu = nullptr;
+        CCNode* deafenMenu = nullptr;
+        CCNode* watchedSibling = nullptr;
     };
 
     void customSetup() {
         PauseLayer::customSetup();
 
-        // Defer by 1 frame so Geode Node IDs and all other mods finish placing their pause buttons first.
         Ref<AutoDeafenPauseLayer> self = this;
         Loader::get()->queueInMainThread([self]() {
             if (!self || !self->getParent()) return;
 
             auto winSize = CCDirector::sharedDirector()->getWinSize();
-            float rightColumnX = winSize.width - 32.f;
-            float lowestRightY = winSize.height - 32.f;
-            bool foundRightButton = false;
 
-            // Inspect all CCMenu children on PauseLayer to:
-            // 1) Locate the main center button menu (which GD hides when the vanilla Hide UI eye button is pressed)
-            // 2) Find the lowest existing button in the right-side column so we never overlap other mods
-            for (auto* child : CCArrayExt<CCNode*>(self->getChildren())) {
-                auto* menu = typeinfo_cast<CCMenu*>(child);
-                if (!menu) continue;
-
-                for (auto* item : CCArrayExt<CCNode*>(menu->getChildren())) {
-                    if (!item->isVisible()) continue;
-                    auto worldPos = menu->convertToWorldSpace(item->getPosition());
-
-                    // Detect the center pause menu (Play / Practice / Restart buttons)
-                    if (!self->m_fields->centerMenu &&
-                        std::fabs(worldPos.x - winSize.width * 0.5f) < 100.f &&
-                        std::fabs(worldPos.y - winSize.height * 0.5f) < 100.f) {
-                        self->m_fields->centerMenu = menu;
-                    }
-
-                    // Track the lowest button in the right-hand column
-                    if (worldPos.x > winSize.width - 70.f && worldPos.y > 60.f) {
-                        if (!foundRightButton || worldPos.y < lowestRightY) {
-                            lowestRightY = worldPos.y;
-                            rightColumnX = worldPos.x;
-                            foundRightButton = true;
-                        }
+            // Watch a vanilla pause UI element that GD explicitly hides via setVisible(false)
+            // when the vanilla Hide Pause Menu (eye) button is clicked:
+            // 1) "options-button" inside "right-button-menu" (which hides while the eye button stays visible)
+            // 2) First child of "center-button-menu" (the Resume/Practice button)
+            if (auto rightMenu = self->getChildByID("right-button-menu")) {
+                if (auto optBtn = rightMenu->getChildByID("options-button")) {
+                    self->m_fields->watchedSibling = optBtn;
+                } else if (rightMenu->getChildrenCount() > 0) {
+                    self->m_fields->watchedSibling = static_cast<CCNode*>(rightMenu->getChildren()->objectAtIndex(0));
+                }
+            }
+            if (!self->m_fields->watchedSibling) {
+                if (auto centerMenu = self->getChildByID("center-button-menu")) {
+                    if (centerMenu->getChildrenCount() > 0) {
+                        self->m_fields->watchedSibling = static_cast<CCNode*>(centerMenu->getChildren()->objectAtIndex(0));
                     }
                 }
             }
 
-            if (auto idCenter = self->getChildByID("center-button-menu")) {
-                self->m_fields->centerMenu = idCenter;
+            // Place the button in the bottom-right corner ({ winSize.width - 36, 45 }),
+            // which is completely clear of the left mod column, right mod column,
+            // center buttons, audio sliders, and secret coins.
+            CCPoint targetPos = { winSize.width - 36.f, 45.f };
+
+            // Safety check: if another mod already placed a button near bottom-right, shift left
+            for (auto* child : CCArrayExt<CCNode*>(self->getChildren())) {
+                auto* menu = typeinfo_cast<CCMenu*>(child);
+                if (!menu) continue;
+                for (auto* item : CCArrayExt<CCNode*>(menu->getChildren())) {
+                    if (!item->isVisible()) continue;
+                    auto worldPos = menu->convertToWorldSpace(item->getPosition());
+                    if (std::fabs(worldPos.x - targetPos.x) < 35.f &&
+                        std::fabs(worldPos.y - targetPos.y) < 35.f) {
+                        targetPos.x -= 42.f;
+                    }
+                }
             }
 
             auto deafenBtn = createAutoDeafenButton(
@@ -617,39 +617,34 @@ class $modify(AutoDeafenPauseLayer, PauseLayer) {
             );
             deafenBtn->setID("auto-deafen-level-btn"_spr);
 
-            if (auto rightMenu = self->getChildByID("right-button-menu")) {
-                rightMenu->addChild(deafenBtn);
-                rightMenu->updateLayout();
-                self->m_fields->rightMenuParent = rightMenu;
-                self->m_fields->deafenContainer = deafenBtn;
-            } else {
-                float targetY = foundRightButton ? std::max(75.f, lowestRightY - 42.f) : (winSize.height - 235.f);
-                auto fallbackMenu = CCMenu::create();
-                fallbackMenu->setID("auto-deafen-pause-menu"_spr);
-                fallbackMenu->setPosition({ rightColumnX, targetY });
-                fallbackMenu->addChild(deafenBtn);
-                self->addChild(fallbackMenu, 10);
-                self->m_fields->deafenContainer = fallbackMenu;
-            }
+            auto menu = CCMenu::create();
+            menu->setID("auto-deafen-pause-menu"_spr);
+            menu->setPosition(targetPos);
+            menu->addChild(deafenBtn);
+            self->addChild(menu, 10);
 
+            self->m_fields->deafenMenu = menu;
             self->schedule(schedule_selector(AutoDeafenPauseLayer::syncMenuVisibility));
         });
     }
 
     void syncMenuVisibility(float) {
-        if (!m_fields->deafenContainer || !m_fields->centerMenu) return;
+        if (!m_fields->deafenMenu) return;
 
-        bool uiVisible = m_fields->centerMenu->isVisible();
-        if (m_fields->deafenContainer->isVisible() != uiVisible) {
-            m_fields->deafenContainer->setVisible(uiVisible);
-            if (m_fields->rightMenuParent) {
-                m_fields->rightMenuParent->updateLayout();
-            }
+        bool uiVisible = true;
+        if (m_fields->watchedSibling) {
+            uiVisible = m_fields->watchedSibling->isVisible();
+        } else if (auto centerMenu = this->getChildByID("center-button-menu")) {
+            uiVisible = centerMenu->isVisible();
+        }
+
+        if (m_fields->deafenMenu->isVisible() != uiVisible) {
+            m_fields->deafenMenu->setVisible(uiVisible);
         }
     }
 
     void onOpenDeafenPopup(CCObject*) {
-        if (m_fields->centerMenu && !m_fields->centerMenu->isVisible()) return;
+        if (m_fields->deafenMenu && !m_fields->deafenMenu->isVisible()) return;
         if (auto popup = LevelDeafenPopup::create()) {
             popup->show();
         }
