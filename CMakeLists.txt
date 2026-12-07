@@ -3,7 +3,7 @@ set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_VISIBILITY_PRESET hidden)
 
-project(AutoDeafen VERSION 1.0.0)
+project(AutoDeafen VERSION 1.2.0)
 
 add_library(${PROJECT_NAME} SHARED
     src/main.cpp
