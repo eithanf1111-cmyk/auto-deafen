@@ -2,8 +2,8 @@
  * Auto Deafen - Geode Mod for Geometry Dash
  *
  * Automatically triggers your Discord "Toggle Deafen" global hotkey when reaching
- * a user-configured percentage in a level, and safely undeafens upon death,
- * level reset, or exit.
+ * a user-configured percentage (including decimals) in a level, and safely
+ * undeafens upon death, level reset, or exit.
  */
 
 #include <Geode/Geode.hpp>
@@ -17,6 +17,7 @@
 #include <vector>
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 
 #ifdef GEODE_IS_WINDOWS
 #include <windows.h>
@@ -26,9 +27,23 @@ using namespace geode::prelude;
 
 namespace LevelStorageHelper {
 
+    std::string formatPercent(double value) {
+        double rounded = std::round(value * 100.0) / 100.0;
+        if (std::fabs(rounded - std::round(rounded)) < 0.001) {
+            return fmt::format("{}", static_cast<int>(std::round(rounded)));
+        }
+        std::string s = fmt::format("{:.2f}", rounded);
+        while (!s.empty() && s.back() == '0') {
+            s.pop_back();
+        }
+        if (!s.empty() && s.back() == '.') {
+            s.pop_back();
+        }
+        return s;
+    }
+
     /**
      * Generates a unique saved-value key for a given level.
-     * Uses level ID for online levels and level name for local/editor levels.
      */
     std::string getLevelKey(GJGameLevel* level) {
         if (!level) return "";
@@ -39,16 +54,15 @@ namespace LevelStorageHelper {
     }
 
     /**
-     * Returns the effective target percentage for the given level:
-     * either the level-specific override if set, or the global mod setting.
+     * Returns the effective target percentage (supports decimals) for the given level.
      */
-    int getEffectiveTargetPercent(GJGameLevel* level) {
+    double getEffectiveTargetPercent(GJGameLevel* level) {
         auto mod = Mod::get();
         std::string key = getLevelKey(level);
         if (!key.empty() && mod->hasSavedValue(key)) {
-            return static_cast<int>(mod->getSavedValue<int64_t>(key));
+            return mod->getSavedValue<double>(key);
         }
-        return static_cast<int>(mod->getSettingValue<int64_t>("percentage"));
+        return mod->getSettingValue<double>("percentage");
     }
 
     bool hasCustomPercent(GJGameLevel* level) {
@@ -56,10 +70,10 @@ namespace LevelStorageHelper {
         return !key.empty() && Mod::get()->hasSavedValue(key);
     }
 
-    void setCustomPercent(GJGameLevel* level, int percent) {
+    void setCustomPercent(GJGameLevel* level, double percent) {
         std::string key = getLevelKey(level);
         if (!key.empty()) {
-            Mod::get()->setSavedValue<int64_t>(key, static_cast<int64_t>(percent));
+            Mod::get()->setSavedValue<double>(key, percent);
         }
     }
 
@@ -70,9 +84,6 @@ namespace LevelStorageHelper {
         }
     }
 
-    /**
-     * Generates a unique saved-value key for enabling/disabling Auto Deafen on a specific level.
-     */
     std::string getLevelEnabledKey(GJGameLevel* level) {
         if (!level) return "";
         if (level->m_levelID > 0) {
@@ -103,7 +114,7 @@ namespace LevelStorageHelper {
 }
 
 /**
- * Custom Geode Popup to configure a per-level deafen percentage
+ * Custom Geode Popup to configure a per-level deafen percentage (including decimals)
  * and toggle Auto Deafen on/off for that level.
  */
 class LevelDeafenPopup : public geode::Popup {
@@ -127,13 +138,14 @@ protected:
         this->setTitle("Auto Deafen - Level Settings");
 
         auto winSize = m_mainLayer->getContentSize();
-        int currentTarget = LevelStorageHelper::getEffectiveTargetPercent(m_level);
+        double currentTarget = LevelStorageHelper::getEffectiveTargetPercent(m_level);
         bool isCustom = LevelStorageHelper::hasCustomPercent(m_level);
         m_levelEnabled = LevelStorageHelper::isLevelEnabled(m_level);
 
+        std::string formattedTarget = LevelStorageHelper::formatPercent(currentTarget);
         std::string statusText = isCustom
-            ? fmt::format("Custom for this level: {}%", currentTarget)
-            : fmt::format("Using global default: {}%", currentTarget);
+            ? fmt::format("Custom for this level: {}%", formattedTarget)
+            : fmt::format("Using global default: {}%", formattedTarget);
 
         m_statusLabel = CCLabelBMFont::create(statusText.c_str(), "goldFont.fnt");
         m_statusLabel->setScale(0.52f);
@@ -167,16 +179,16 @@ protected:
         toggleLabel->setPosition({ -34.f, 0.f });
         toggleMenu->addChild(toggleLabel);
 
-        m_percentInput = TextInput::create(110.f, "1 - 99", "bigFont.fnt");
-        m_percentInput->setFilter("0123456789");
-        m_percentInput->setMaxCharCount(2);
-        m_percentInput->setString(fmt::format("{}", currentTarget));
+        m_percentInput = TextInput::create(120.f, "0.01 - 99.99", "bigFont.fnt");
+        m_percentInput->setFilter("0123456789.");
+        m_percentInput->setMaxCharCount(5);
+        m_percentInput->setString(formattedTarget);
         m_percentInput->setPosition({ winSize.width / 2, winSize.height / 2 - 12.f });
         m_mainLayer->addChild(m_percentInput);
 
         auto percentSign = CCLabelBMFont::create("%", "bigFont.fnt");
         percentSign->setScale(0.7f);
-        percentSign->setPosition({ winSize.width / 2 + 72.f, winSize.height / 2 - 12.f });
+        percentSign->setPosition({ winSize.width / 2 + 76.f, winSize.height / 2 - 12.f });
         m_mainLayer->addChild(percentSign);
 
         auto btnMenu = CCMenu::create();
@@ -211,22 +223,23 @@ protected:
         LevelStorageHelper::setLevelEnabled(m_level, nextEnabled);
 
         std::string text = m_percentInput ? m_percentInput->getString() : "";
-        int val = 50;
+        double val = 50.0;
         try {
-            if (!text.empty()) {
-                val = std::stoi(text);
+            if (!text.empty() && text != ".") {
+                val = std::stod(text);
             }
         } catch (...) {
-            val = 50;
+            val = 50.0;
         }
 
-        val = std::clamp(val, 1, 99);
+        val = std::clamp(val, 0.01, 99.99);
+        val = std::round(val * 100.0) / 100.0;
         LevelStorageHelper::setCustomPercent(m_level, val);
 
         Notification::create(
             fmt::format(
                 "Saved: {}% ({})",
-                val,
+                LevelStorageHelper::formatPercent(val),
                 nextEnabled ? "Enabled for level" : "Disabled for level"
             ),
             NotificationIcon::Success
@@ -241,9 +254,9 @@ protected:
             LevelStorageHelper::setLevelEnabled(m_level, false);
         }
 
-        int globalVal = static_cast<int>(Mod::get()->getSettingValue<int64_t>("percentage"));
+        double globalVal = Mod::get()->getSettingValue<double>("percentage");
         Notification::create(
-            fmt::format("Reset to {}% (Level toggle: OFF)", globalVal),
+            fmt::format("Reset to {}% (Level toggle: OFF)", LevelStorageHelper::formatPercent(globalVal)),
             NotificationIcon::Info
         )->show();
 
@@ -262,9 +275,6 @@ public:
     }
 };
 
-/**
- * Helper to create a guaranteed-valid button sprite using a globally loaded GD texture.
- */
 CCMenuItemSpriteExtra* createAutoDeafenButton(CCObject* target, SEL_MenuHandler callback) {
     auto btnSpr = CircleButtonSprite::createWithSpriteFrameName(
         "GJ_optionsBtn_001.png",
@@ -282,10 +292,6 @@ CCMenuItemSpriteExtra* createAutoDeafenButton(CCObject* target, SEL_MenuHandler 
 
 namespace InputHelper {
 
-    /**
-     * Converts a human-readable key name or symbol from a 100% keyboard (case-insensitive)
-     * into a Windows Virtual-Key (VK) code.
-     */
     WORD getVirtualKeyCode(std::string keyStr) {
         if (keyStr.empty()) return 0;
 
@@ -299,7 +305,6 @@ namespace InputHelper {
         }
         if (keyStr.empty()) return 0;
 
-        // UTF-8 symbol support (× -> Numpad Multiply, ÷ -> Numpad Divide)
         if (keyStr == "\xC3\x97") return VK_MULTIPLY; // ×
         if (keyStr == "\xC3\xB7") return VK_DIVIDE;   // ÷
 
@@ -308,7 +313,6 @@ namespace InputHelper {
             return static_cast<char>(std::toupper(c));
         });
 
-        // Function keys F1 - F24
         if (upper.length() >= 2 && upper.length() <= 3 && upper[0] == 'F') {
             bool allDigits = std::all_of(upper.begin() + 1, upper.end(), [](unsigned char c) {
                 return std::isdigit(c) != 0;
@@ -325,7 +329,6 @@ namespace InputHelper {
             }
         }
 
-        // Single character A-Z, 0-9, or shifted/unshifted symbols on a 100% keyboard
         if (upper.length() == 1) {
             unsigned char c = static_cast<unsigned char>(upper[0]);
             if ((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')) {
@@ -333,7 +336,6 @@ namespace InputHelper {
             }
 
             switch (c) {
-                // Number-row shifted symbols (map to their physical digit keys 1-0)
                 case '!':  return '1';
                 case '@':  return '2';
                 case '#':  return '3';
@@ -345,7 +347,6 @@ namespace InputHelper {
                 case '(':  return '9';
                 case ')':  return '0';
 
-                // OEM punctuation & symbols
                 case ';':
                 case ':':  return VK_OEM_1;
                 case '=':
@@ -373,7 +374,6 @@ namespace InputHelper {
             }
         }
 
-        // Named control, navigation, arrow, and 100% numpad keys
         if (upper == "SPACE" || upper == "SPACEBAR") return VK_SPACE;
         if (upper == "ENTER" || upper == "RETURN")   return VK_RETURN;
         if (upper == "TAB")                          return VK_TAB;
@@ -385,7 +385,6 @@ namespace InputHelper {
         if (upper == "NUMLOCK")                      return VK_NUMLOCK;
         if (upper == "SCROLLLOCK" || upper == "SCROLL") return VK_SCROLL;
 
-        // Navigation cluster
         if (upper == "INS" || upper == "INSERT")     return VK_INSERT;
         if (upper == "DEL" || upper == "DELETE")     return VK_DELETE;
         if (upper == "HOME")                         return VK_HOME;
@@ -393,13 +392,11 @@ namespace InputHelper {
         if (upper == "PGUP" || upper == "PAGEUP")    return VK_PRIOR;
         if (upper == "PGDN" || upper == "PAGEDOWN")  return VK_NEXT;
 
-        // Arrow keys
         if (upper == "UP" || upper == "ARROWUP")       return VK_UP;
         if (upper == "DOWN" || upper == "ARROWDOWN")   return VK_DOWN;
         if (upper == "LEFT" || upper == "ARROWLEFT")   return VK_LEFT;
         if (upper == "RIGHT" || upper == "ARROWRIGHT") return VK_RIGHT;
 
-        // Numpad keys (100% keyboard)
         if (upper == "NUM0" || upper == "NUMPAD0") return VK_NUMPAD0;
         if (upper == "NUM1" || upper == "NUMPAD1") return VK_NUMPAD1;
         if (upper == "NUM2" || upper == "NUMPAD2") return VK_NUMPAD2;
@@ -417,7 +414,6 @@ namespace InputHelper {
         if (upper == "NUMDIV" || upper == "NUMPADDIV" || upper == "NUM/" || upper == "DIVIDE")   return VK_DIVIDE;
         if (upper == "NUMENTER" || upper == "NUMPADENTER")                                        return VK_RETURN;
 
-        // Named punctuation & symbol aliases
         if (upper == "MINUS" || upper == "DASH" || upper == "UNDERSCORE") return VK_OEM_MINUS;
         if (upper == "EQUALS" || upper == "EQUAL" || upper == "PLUS")     return VK_OEM_PLUS;
         if (upper == "LBRACKET" || upper == "OPENBRACKET")                return VK_OEM_4;
@@ -527,10 +523,10 @@ class $modify(AutoDeafenPlayLayer, PlayLayer) {
             return;
         }
 
-        float currentPercent = this->getCurrentPercent();
-        int targetPercent = LevelStorageHelper::getEffectiveTargetPercent(m_level);
+        double currentPercent = static_cast<double>(this->getCurrentPercent());
+        double targetPercent = LevelStorageHelper::getEffectiveTargetPercent(m_level);
 
-        if (!m_fields->isCurrentlyDeafened && currentPercent >= static_cast<float>(targetPercent)) {
+        if (!m_fields->isCurrentlyDeafened && currentPercent >= targetPercent) {
             log::debug("[AutoDeafen] Reached {}% (Target: {}%). Deafening...", currentPercent, targetPercent);
             m_fields->hasDeafenedThisAttempt = true;
             setDeafenState(true);
@@ -577,6 +573,11 @@ class $modify(AutoDeafenPlayLayer, PlayLayer) {
 };
 
 class $modify(AutoDeafenPauseLayer, PauseLayer) {
+    struct Fields {
+        CCNode* deafenContainer = nullptr;
+        bool isMenuHidden = false;
+    };
+
     void customSetup() {
         PauseLayer::customSetup();
 
@@ -586,20 +587,42 @@ class $modify(AutoDeafenPauseLayer, PauseLayer) {
         );
         deafenBtn->setID("auto-deafen-level-btn"_spr);
 
+        // Prefer Geode's right-button-menu layout so icons automatically stack without overlapping
         if (auto rightMenu = this->getChildByID("right-button-menu")) {
             rightMenu->addChild(deafenBtn);
             rightMenu->updateLayout();
+            m_fields->deafenContainer = deafenBtn;
+            return;
+        }
+
+        // Otherwise place it in the bottom-left / left-button-menu area so it never overlaps center/right mod icons
+        if (auto leftMenu = this->getChildByID("left-button-menu")) {
+            leftMenu->addChild(deafenBtn);
+            leftMenu->updateLayout();
+            m_fields->deafenContainer = deafenBtn;
             return;
         }
 
         auto winSize = CCDirector::sharedDirector()->getWinSize();
         auto fallbackMenu = CCMenu::create();
-        fallbackMenu->setPosition({ winSize.width - 36.f, winSize.height / 2.f - 45.f });
+        fallbackMenu->setID("auto-deafen-pause-menu"_spr);
+        fallbackMenu->setPosition({ 36.f, winSize.height - 82.f });
         fallbackMenu->addChild(deafenBtn);
         this->addChild(fallbackMenu, 10);
+        m_fields->deafenContainer = fallbackMenu;
+    }
+
+    void onHide(CCObject* sender) {
+        PauseLayer::onHide(sender);
+
+        m_fields->isMenuHidden = !m_fields->isMenuHidden;
+        if (m_fields->deafenContainer) {
+            m_fields->deafenContainer->setVisible(!m_fields->isMenuHidden);
+        }
     }
 
     void onOpenDeafenPopup(CCObject*) {
+        if (m_fields->isMenuHidden) return;
         if (auto popup = LevelDeafenPopup::create()) {
             popup->show();
         }
