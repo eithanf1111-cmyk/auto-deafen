@@ -561,7 +561,8 @@ class $modify(AutoDeafenPlayLayer, PlayLayer) {
 class $modify(AutoDeafenPauseLayer, PauseLayer) {
     struct Fields {
         CCNode* deafenMenu = nullptr;
-        CCNode* watchedSibling = nullptr;
+        CCMenu* centerMenu = nullptr;
+        CCNode* watchedSlider = nullptr;
     };
 
     void customSetup() {
@@ -573,39 +574,28 @@ class $modify(AutoDeafenPauseLayer, PauseLayer) {
 
             auto winSize = CCDirector::sharedDirector()->getWinSize();
 
-            // Watch a vanilla pause UI element that GD explicitly hides via setVisible(false)
-            // when the vanilla Hide Pause Menu (eye) button is clicked:
-            // 1) "options-button" inside "right-button-menu" (which hides while the eye button stays visible)
-            // 2) First child of "center-button-menu" (the Resume/Practice button)
-            if (auto rightMenu = self->getChildByID("right-button-menu")) {
-                if (auto optBtn = rightMenu->getChildByID("options-button")) {
-                    self->m_fields->watchedSibling = optBtn;
-                } else if (rightMenu->getChildrenCount() > 0) {
-                    self->m_fields->watchedSibling = static_cast<CCNode*>(rightMenu->getChildren()->objectAtIndex(0));
-                }
-            }
-            if (!self->m_fields->watchedSibling) {
-                if (auto centerMenu = self->getChildByID("center-button-menu")) {
-                    if (centerMenu->getChildrenCount() > 0) {
-                        self->m_fields->watchedSibling = static_cast<CCNode*>(centerMenu->getChildren()->objectAtIndex(0));
-                    }
+            self->m_fields->centerMenu = typeinfo_cast<CCMenu*>(self->getChildByID("center-button-menu"));
+
+            // Find a slider or other pause UI element that hides when the vanilla eye button is toggled
+            for (auto* child : CCArrayExt<CCNode*>(self->getChildren())) {
+                if (typeinfo_cast<Slider*>(child)) {
+                    self->m_fields->watchedSlider = child;
+                    break;
                 }
             }
 
-            // Place the button in the bottom-right corner ({ winSize.width - 36, 45 }),
-            // which is completely clear of the left mod column, right mod column,
-            // center buttons, audio sliders, and secret coins.
+            // Place in the bottom-right corner ({ winSize.width - 36, 45 }), away from
+            // the left/right mod columns, center buttons, sliders, and coins.
             CCPoint targetPos = { winSize.width - 36.f, 45.f };
 
-            // Safety check: if another mod already placed a button near bottom-right, shift left
             for (auto* child : CCArrayExt<CCNode*>(self->getChildren())) {
                 auto* menu = typeinfo_cast<CCMenu*>(child);
                 if (!menu) continue;
                 for (auto* item : CCArrayExt<CCNode*>(menu->getChildren())) {
                     if (!item->isVisible()) continue;
                     auto worldPos = menu->convertToWorldSpace(item->getPosition());
-                    if (std::fabs(worldPos.x - targetPos.x) < 35.f &&
-                        std::fabs(worldPos.y - targetPos.y) < 35.f) {
+                    if (std::fabs(worldPos.x - targetPos.x) < 38.f &&
+                        std::fabs(worldPos.y - targetPos.y) < 38.f) {
                         targetPos.x -= 42.f;
                     }
                 }
@@ -632,10 +622,16 @@ class $modify(AutoDeafenPauseLayer, PauseLayer) {
         if (!m_fields->deafenMenu) return;
 
         bool uiVisible = true;
-        if (m_fields->watchedSibling) {
-            uiVisible = m_fields->watchedSibling->isVisible();
-        } else if (auto centerMenu = this->getChildByID("center-button-menu")) {
-            uiVisible = centerMenu->isVisible();
+
+        if (m_fields->watchedSlider) {
+            uiVisible = m_fields->watchedSlider->isVisible();
+        } else if (m_fields->centerMenu) {
+            uiVisible = m_fields->centerMenu->isVisible();
+            if (uiVisible && m_fields->centerMenu->getChildrenCount() > 0) {
+                if (auto* firstItem = typeinfo_cast<CCNode*>(m_fields->centerMenu->getChildren()->objectAtIndex(0))) {
+                    uiVisible = firstItem->isVisible();
+                }
+            }
         }
 
         if (m_fields->deafenMenu->isVisible() != uiVisible) {
