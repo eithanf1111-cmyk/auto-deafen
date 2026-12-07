@@ -49,7 +49,7 @@
 },
 "keybind": {
 "name": "Deafen Key (100% Keyboard & Symbols)",
-"description": "Any key or symbol on a 100% keyboard: A-Z, 0-9, F1-F24, symbols (!, @, #, $, %, ^, &, *, (, ), -, _, =, +, [, ], \, ;, ', ", ,, ., /, `, ~, ×, ÷), arrows, navigation keys, or NUM0-NUM9 / NUMADD / NUMSUB / NUMMUL / NUMDIV / NUMDOT.",
+"description": "Any key or symbol on a 100% keyboard: A-Z, 0-9, F1-F24, punctuation/symbols, arrows, navigation keys, or NUM0-NUM9 / NUMADD / NUMSUB / NUMMUL / NUMDIV / NUMDOT.",
 "type": "string",
 "default": "D",
 "match": "^.{1,15}$"
