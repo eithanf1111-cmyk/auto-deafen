@@ -42,9 +42,6 @@ namespace LevelStorageHelper {
         return s;
     }
 
-    /**
-     * Generates a unique saved-value key for a given level.
-     */
     std::string getLevelKey(GJGameLevel* level) {
         if (!level) return "";
         if (level->m_levelID > 0) {
@@ -53,9 +50,6 @@ namespace LevelStorageHelper {
         return fmt::format("local-level-percent-{}", std::string(level->m_levelName));
     }
 
-    /**
-     * Returns the effective target percentage (supports decimals) for the given level.
-     */
     double getEffectiveTargetPercent(GJGameLevel* level) {
         auto mod = Mod::get();
         std::string key = getLevelKey(level);
@@ -92,10 +86,6 @@ namespace LevelStorageHelper {
         return fmt::format("local-level-enabled-{}", std::string(level->m_levelName));
     }
 
-    /**
-     * Returns whether Auto Deafen is enabled for the given level.
-     * Defaults to false (OFF) for levels that have not been explicitly enabled.
-     */
     bool isLevelEnabled(GJGameLevel* level) {
         auto mod = Mod::get();
         std::string key = getLevelEnabledKey(level);
@@ -113,10 +103,6 @@ namespace LevelStorageHelper {
     }
 }
 
-/**
- * Custom Geode Popup to configure a per-level deafen percentage (including decimals)
- * and toggle Auto Deafen on/off for that level.
- */
 class LevelDeafenPopup : public geode::Popup {
 protected:
     GJGameLevel* m_level = nullptr;
@@ -575,7 +561,7 @@ class $modify(AutoDeafenPlayLayer, PlayLayer) {
 class $modify(AutoDeafenPauseLayer, PauseLayer) {
     struct Fields {
         CCNode* deafenContainer = nullptr;
-        CCNode* referenceMenu = nullptr;
+        CCNode* centerMenu = nullptr;
     };
 
     void customSetup() {
@@ -587,17 +573,20 @@ class $modify(AutoDeafenPauseLayer, PauseLayer) {
         );
         deafenBtn->setID("auto-deafen-level-btn"_spr);
 
-        // Find the main center/right pause menu so we can match its visibility when vanilla Hide Pause Menu is toggled
-        for (auto* child : CCArrayExt<CCNode*>(this->getChildren())) {
-            if (auto* menu = typeinfo_cast<CCMenu*>(child)) {
-                if (menu->getChildrenCount() >= 3) {
-                    m_fields->referenceMenu = menu;
-                    break;
+        // center-button-menu is the exact CCMenu that Geometry Dash hides when the vanilla Hide Pause Menu button is clicked
+        m_fields->centerMenu = this->getChildByID("center-button-menu");
+        if (!m_fields->centerMenu) {
+            for (auto* child : CCArrayExt<CCNode*>(this->getChildren())) {
+                if (auto* menu = typeinfo_cast<CCMenu*>(child)) {
+                    if (menu->getChildrenCount() >= 3) {
+                        m_fields->centerMenu = menu;
+                        break;
+                    }
                 }
             }
         }
 
-        // Prefer Geode's right-button-menu or left-button-menu layout so icons automatically stack without overlapping
+        // With geode.node-ids active, right-button-menu and left-button-menu automatically stack all mod icons cleanly
         if (auto rightMenu = this->getChildByID("right-button-menu")) {
             rightMenu->addChild(deafenBtn);
             rightMenu->updateLayout();
@@ -625,8 +614,8 @@ class $modify(AutoDeafenPauseLayer, PauseLayer) {
     }
 
     void syncMenuVisibility(float) {
-        if (m_fields->deafenContainer && m_fields->referenceMenu) {
-            bool visible = m_fields->referenceMenu->isVisible();
+        if (m_fields->deafenContainer && m_fields->centerMenu) {
+            bool visible = m_fields->centerMenu->isVisible();
             if (m_fields->deafenContainer->isVisible() != visible) {
                 m_fields->deafenContainer->setVisible(visible);
             }
@@ -634,7 +623,7 @@ class $modify(AutoDeafenPauseLayer, PauseLayer) {
     }
 
     void onOpenDeafenPopup(CCObject*) {
-        if (m_fields->referenceMenu && !m_fields->referenceMenu->isVisible()) return;
+        if (m_fields->centerMenu && !m_fields->centerMenu->isVisible()) return;
         if (auto popup = LevelDeafenPopup::create()) {
             popup->show();
         }
