@@ -561,69 +561,72 @@ class $modify(AutoDeafenPlayLayer, PlayLayer) {
 class $modify(AutoDeafenPauseLayer, PauseLayer) {
     struct Fields {
         CCNode* deafenContainer = nullptr;
-        CCNode* centerMenu = nullptr;
+        CCNode* rightMenuParent = nullptr;
+        CCLabelBMFont* levelTitleLabel = nullptr;
     };
 
     void customSetup() {
         PauseLayer::customSetup();
 
-        auto deafenBtn = createAutoDeafenButton(
-            this,
-            menu_selector(AutoDeafenPauseLayer::onOpenDeafenPopup)
-        );
-        deafenBtn->setID("auto-deafen-level-btn"_spr);
+        // Defer button insertion by 1 frame on the main thread so geode.node-ids and all other mods
+        // have finished creating and populating right-button-menu / left-button-menu first.
+        Ref<AutoDeafenPauseLayer> self = this;
+        Loader::get()->queueInMainThread([self]() {
+            if (!self || !self->getParent()) return;
 
-        // center-button-menu is the exact CCMenu that Geometry Dash hides when the vanilla Hide Pause Menu button is clicked
-        m_fields->centerMenu = this->getChildByID("center-button-menu");
-        if (!m_fields->centerMenu) {
-            for (auto* child : CCArrayExt<CCNode*>(this->getChildren())) {
-                if (auto* menu = typeinfo_cast<CCMenu*>(child)) {
-                    if (menu->getChildrenCount() >= 3) {
-                        m_fields->centerMenu = menu;
-                        break;
-                    }
+            // Find the level title CCLabelBMFont on PauseLayer — GD hides this label whenever the
+            // vanilla Hide Pause Menu eye button is toggled.
+            for (auto* child : CCArrayExt<CCNode*>(self->getChildren())) {
+                if (auto* lbl = typeinfo_cast<CCLabelBMFont*>(child)) {
+                    self->m_fields->levelTitleLabel = lbl;
+                    break;
                 }
             }
-        }
 
-        // With geode.node-ids active, right-button-menu and left-button-menu automatically stack all mod icons cleanly
-        if (auto rightMenu = this->getChildByID("right-button-menu")) {
-            rightMenu->addChild(deafenBtn);
-            rightMenu->updateLayout();
-            m_fields->deafenContainer = deafenBtn;
-            this->schedule(schedule_selector(AutoDeafenPauseLayer::syncMenuVisibility));
-            return;
-        }
+            auto deafenBtn = createAutoDeafenButton(
+                self,
+                menu_selector(AutoDeafenPauseLayer::onOpenDeafenPopup)
+            );
+            deafenBtn->setID("auto-deafen-level-btn"_spr);
 
-        if (auto leftMenu = this->getChildByID("left-button-menu")) {
-            leftMenu->addChild(deafenBtn);
-            leftMenu->updateLayout();
-            m_fields->deafenContainer = deafenBtn;
-            this->schedule(schedule_selector(AutoDeafenPauseLayer::syncMenuVisibility));
-            return;
-        }
+            if (auto rightMenu = self->getChildByID("right-button-menu")) {
+                rightMenu->addChild(deafenBtn);
+                rightMenu->updateLayout();
+                self->m_fields->rightMenuParent = rightMenu;
+                self->m_fields->deafenContainer = deafenBtn;
+            } else if (auto leftMenu = self->getChildByID("left-button-menu")) {
+                leftMenu->addChild(deafenBtn);
+                leftMenu->updateLayout();
+                self->m_fields->rightMenuParent = leftMenu;
+                self->m_fields->deafenContainer = deafenBtn;
+            } else {
+                auto winSize = CCDirector::sharedDirector()->getWinSize();
+                auto fallbackMenu = CCMenu::create();
+                fallbackMenu->setID("auto-deafen-pause-menu"_spr);
+                fallbackMenu->setPosition({ 36.f, winSize.height - 82.f });
+                fallbackMenu->addChild(deafenBtn);
+                self->addChild(fallbackMenu, 10);
+                self->m_fields->deafenContainer = fallbackMenu;
+            }
 
-        auto winSize = CCDirector::sharedDirector()->getWinSize();
-        auto fallbackMenu = CCMenu::create();
-        fallbackMenu->setID("auto-deafen-pause-menu"_spr);
-        fallbackMenu->setPosition({ 36.f, winSize.height - 82.f });
-        fallbackMenu->addChild(deafenBtn);
-        this->addChild(fallbackMenu, 10);
-        m_fields->deafenContainer = fallbackMenu;
-        this->schedule(schedule_selector(AutoDeafenPauseLayer::syncMenuVisibility));
+            self->schedule(schedule_selector(AutoDeafenPauseLayer::syncMenuVisibility));
+        });
     }
 
     void syncMenuVisibility(float) {
-        if (m_fields->deafenContainer && m_fields->centerMenu) {
-            bool visible = m_fields->centerMenu->isVisible();
-            if (m_fields->deafenContainer->isVisible() != visible) {
-                m_fields->deafenContainer->setVisible(visible);
+        if (!m_fields->deafenContainer || !m_fields->levelTitleLabel) return;
+
+        bool uiVisible = m_fields->levelTitleLabel->isVisible();
+        if (m_fields->deafenContainer->isVisible() != uiVisible) {
+            m_fields->deafenContainer->setVisible(uiVisible);
+            if (m_fields->rightMenuParent) {
+                m_fields->rightMenuParent->updateLayout();
             }
         }
     }
 
     void onOpenDeafenPopup(CCObject*) {
-        if (m_fields->centerMenu && !m_fields->centerMenu->isVisible()) return;
+        if (m_fields->levelTitleLabel && !m_fields->levelTitleLabel->isVisible()) return;
         if (auto popup = LevelDeafenPopup::create()) {
             popup->show();
         }
