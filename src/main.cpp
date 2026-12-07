@@ -575,7 +575,7 @@ class $modify(AutoDeafenPlayLayer, PlayLayer) {
 class $modify(AutoDeafenPauseLayer, PauseLayer) {
     struct Fields {
         CCNode* deafenContainer = nullptr;
-        bool isMenuHidden = false;
+        CCNode* referenceMenu = nullptr;
     };
 
     void customSetup() {
@@ -587,19 +587,30 @@ class $modify(AutoDeafenPauseLayer, PauseLayer) {
         );
         deafenBtn->setID("auto-deafen-level-btn"_spr);
 
-        // Prefer Geode's right-button-menu layout so icons automatically stack without overlapping
+        // Find the main center/right pause menu so we can match its visibility when vanilla Hide Pause Menu is toggled
+        for (auto* child : CCArrayExt<CCNode*>(this->getChildren())) {
+            if (auto* menu = typeinfo_cast<CCMenu*>(child)) {
+                if (menu->getChildrenCount() >= 3) {
+                    m_fields->referenceMenu = menu;
+                    break;
+                }
+            }
+        }
+
+        // Prefer Geode's right-button-menu or left-button-menu layout so icons automatically stack without overlapping
         if (auto rightMenu = this->getChildByID("right-button-menu")) {
             rightMenu->addChild(deafenBtn);
             rightMenu->updateLayout();
             m_fields->deafenContainer = deafenBtn;
+            this->schedule(schedule_selector(AutoDeafenPauseLayer::syncMenuVisibility));
             return;
         }
 
-        // Otherwise place it in the bottom-left / left-button-menu area so it never overlaps center/right mod icons
         if (auto leftMenu = this->getChildByID("left-button-menu")) {
             leftMenu->addChild(deafenBtn);
             leftMenu->updateLayout();
             m_fields->deafenContainer = deafenBtn;
+            this->schedule(schedule_selector(AutoDeafenPauseLayer::syncMenuVisibility));
             return;
         }
 
@@ -610,19 +621,20 @@ class $modify(AutoDeafenPauseLayer, PauseLayer) {
         fallbackMenu->addChild(deafenBtn);
         this->addChild(fallbackMenu, 10);
         m_fields->deafenContainer = fallbackMenu;
+        this->schedule(schedule_selector(AutoDeafenPauseLayer::syncMenuVisibility));
     }
 
-    void onHide(CCObject* sender) {
-        PauseLayer::onHide(sender);
-
-        m_fields->isMenuHidden = !m_fields->isMenuHidden;
-        if (m_fields->deafenContainer) {
-            m_fields->deafenContainer->setVisible(!m_fields->isMenuHidden);
+    void syncMenuVisibility(float) {
+        if (m_fields->deafenContainer && m_fields->referenceMenu) {
+            bool visible = m_fields->referenceMenu->isVisible();
+            if (m_fields->deafenContainer->isVisible() != visible) {
+                m_fields->deafenContainer->setVisible(visible);
+            }
         }
     }
 
     void onOpenDeafenPopup(CCObject*) {
-        if (m_fields->isMenuHidden) return;
+        if (m_fields->referenceMenu && !m_fields->referenceMenu->isVisible()) return;
         if (auto popup = LevelDeafenPopup::create()) {
             popup->show();
         }
