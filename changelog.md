@@ -1,2 +1,3 @@
-# 1.1.0
-added more kebind options
+# 1.2.0
+fixed visual bugs
+added decimal point
