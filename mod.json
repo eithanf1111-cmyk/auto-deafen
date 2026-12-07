@@ -9,7 +9,7 @@
 "developer": "Eithanf1111",
 "description": "Automatically deafens you in Discord when reaching a specified percentage in Geometry Dash.",
 "dependencies": {
-"geode.node-ids": ">=v1.20.0"
+"geode.node-ids": ">=1.20.0"
 },
 "settings": {
 "enabled": {
