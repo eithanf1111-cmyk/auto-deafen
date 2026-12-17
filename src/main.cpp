@@ -559,12 +559,6 @@ class $modify(AutoDeafenPlayLayer, PlayLayer) {
 };
 
 class $modify(AutoDeafenPauseLayer, PauseLayer) {
-    struct Fields {
-        CCNode* deafenMenu = nullptr;
-        CCMenu* centerMenu = nullptr;
-        CCNode* watchedSlider = nullptr;
-    };
-
     void customSetup() {
         PauseLayer::customSetup();
 
@@ -572,75 +566,31 @@ class $modify(AutoDeafenPauseLayer, PauseLayer) {
         Loader::get()->queueInMainThread([self]() {
             if (!self || !self->getParent()) return;
 
-            auto winSize = CCDirector::sharedDirector()->getWinSize();
-
-            self->m_fields->centerMenu = typeinfo_cast<CCMenu*>(self->getChildByID("center-button-menu"));
-
-            // Find a slider or other pause UI element that hides when the vanilla eye button is toggled
-            for (auto* child : CCArrayExt<CCNode*>(self->getChildren())) {
-                if (typeinfo_cast<Slider*>(child)) {
-                    self->m_fields->watchedSlider = child;
-                    break;
-                }
-            }
-
-            // Place in the bottom-right corner ({ winSize.width - 36, 45 }), away from
-            // the left/right mod columns, center buttons, sliders, and coins.
-            CCPoint targetPos = { winSize.width - 36.f, 45.f };
-
-            for (auto* child : CCArrayExt<CCNode*>(self->getChildren())) {
-                auto* menu = typeinfo_cast<CCMenu*>(child);
-                if (!menu) continue;
-                for (auto* item : CCArrayExt<CCNode*>(menu->getChildren())) {
-                    if (!item->isVisible()) continue;
-                    auto worldPos = menu->convertToWorldSpace(item->getPosition());
-                    if (std::fabs(worldPos.x - targetPos.x) < 38.f &&
-                        std::fabs(worldPos.y - targetPos.y) < 38.f) {
-                        targetPos.x -= 42.f;
-                    }
-                }
+            // NodeIDs creates this menu inside the main pause layer. Its column
+            // layout keeps mod buttons separated, and the vanilla hide button
+            // moves the entire main layer off-screen.
+            auto* rightMenu = typeinfo_cast<CCMenu*>(self->getChildByID("right-button-menu"));
+            if (!rightMenu) {
+                log::warn("[AutoDeafen] Could not find the pause menu's right button layout.");
+                return;
             }
 
             auto deafenBtn = createAutoDeafenButton(
                 self,
                 menu_selector(AutoDeafenPauseLayer::onOpenDeafenPopup)
             );
+            if (!deafenBtn) {
+                log::warn("[AutoDeafen] Could not create the pause menu button.");
+                return;
+            }
+
             deafenBtn->setID("auto-deafen-level-btn"_spr);
-
-            auto menu = CCMenu::create();
-            menu->setID("auto-deafen-pause-menu"_spr);
-            menu->setPosition(targetPos);
-            menu->addChild(deafenBtn);
-            self->addChild(menu, 10);
-
-            self->m_fields->deafenMenu = menu;
-            self->schedule(schedule_selector(AutoDeafenPauseLayer::syncMenuVisibility));
+            rightMenu->addChild(deafenBtn);
+            rightMenu->updateLayout();
         });
     }
 
-    void syncMenuVisibility(float) {
-        if (!m_fields->deafenMenu) return;
-
-        bool uiVisible = true;
-
-        if (m_fields->watchedSlider) {
-            uiVisible = m_fields->watchedSlider->isVisible();
-        } else if (m_fields->centerMenu) {
-            uiVisible = m_fields->centerMenu->isVisible();
-            if (uiVisible && m_fields->centerMenu->getChildrenCount() > 0) {
-                if (auto* firstItem = typeinfo_cast<CCNode*>(m_fields->centerMenu->getChildren()->objectAtIndex(0))) {
-                    uiVisible = firstItem->isVisible();
-                }
-            }
-        }
-
-        if (m_fields->deafenMenu->isVisible() != uiVisible) {
-            m_fields->deafenMenu->setVisible(uiVisible);
-        }
-    }
-
     void onOpenDeafenPopup(CCObject*) {
-        if (m_fields->deafenMenu && !m_fields->deafenMenu->isVisible()) return;
         if (auto popup = LevelDeafenPopup::create()) {
             popup->show();
         }
