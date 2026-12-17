@@ -569,7 +569,10 @@ class $modify(AutoDeafenPauseLayer, PauseLayer) {
             // NodeIDs creates this menu inside the main pause layer. Its column
             // layout keeps mod buttons separated, and the vanilla hide button
             // moves the entire main layer off-screen.
-            auto* rightMenu = typeinfo_cast<CCMenu*>(self->getChildByID("right-button-menu"));
+            auto* mainLayer = self->getChildByID("main-layer");
+            auto* rightMenu = mainLayer
+                ? typeinfo_cast<CCMenu*>(mainLayer->getChildByID("right-button-menu"))
+                : nullptr;
             if (!rightMenu) {
                 log::warn("[AutoDeafen] Could not find the pause menu's right button layout.");
                 return;
